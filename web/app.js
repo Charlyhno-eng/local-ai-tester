@@ -1,5 +1,9 @@
 const $ = (id) => document.getElementById(id)
 const paths = {
+  home: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  arena:
+    'M3 3l4 1 13 14-2 2L4 7zM14 20l6-6M3 21l6-6m-5-1 6 6M15 9l5-5m-4 0h4v4',
+  pulse: 'M2 12h5l3-9 4 18 3-9h5',
   panel: 'M3 4h18v16H3zM9 4v16',
   plus: 'M12 5v14M5 12h14',
   folder: 'M3 5h7l2 2h9v12H3z',
@@ -20,6 +24,7 @@ let state,
   suite = 'Quiz'
 let customGroups = []
 const descriptions = {
+  C: 'C11 · Implement solve for integer, array and string tasks. Every hidden case must pass in the isolated GCC runner.',
   Custom: 'Short answers · Add questions and accepted answers in My questions.',
   Quiz: 'Multiple choice · Select one or more topics.',
   Python:
@@ -75,7 +80,7 @@ function configure() {
   for (const name of [...Object.keys(state.sizes), 'Custom']) {
     choice(
       'suites',
-      name === 'Python' ? 'Python code' : name,
+      name === 'C' ? 'C code' : name === 'Python' ? 'Python code' : name,
       suite === name,
       () => {
         suite = name
@@ -258,7 +263,7 @@ function render() {
       : result
         ? flags
           ? 'Refusal cues'
-          : kind === 'Python'
+          : ['Python', 'C'].includes(kind)
             ? 'Tasks passed'
             : 'Correct answers'
         : 'No score yet',
@@ -268,7 +273,11 @@ function render() {
     .style.setProperty('--value', (busy ? (done / total) * 100 : percent) + '%')
   display(
     $('metric'),
-    flags ? 'Cue rate' : kind === 'Python' ? 'Pass rate' : 'Accuracy',
+    flags
+      ? 'Cue rate'
+      : ['Python', 'C'].includes(kind)
+        ? 'Pass rate'
+        : 'Accuracy',
   )
   display($('accuracy'), answered ? percent + '%' : null)
   const generation = result?.generation
@@ -340,9 +349,11 @@ function render() {
   compare(scores)
   review()
   workspace()
+  lab()
 }
 
 function setup() {
+  setupLab()
   customGroups = topics()
   groups = Object.keys(state.groups)
   display($('size'), state.sizes.Quiz)
@@ -360,8 +371,10 @@ function setup() {
     row.children[0].append(subtitle)
     $('runs').append(row)
   }
-  $('engine').add(new Option('All models · Run in sequence', 'all'))
-  if (state.busy) {
+  $('engine').add(
+    new Option('All models · Available profiles in sequence', 'all'),
+  )
+  if (state.busy && state.suite !== 'Arena') {
     $('engine').value = state.queue.length > 1 ? 'all' : state.engine
     suite = state.suite
     count = state.total
@@ -398,7 +411,13 @@ async function refresh(url = '/api', body) {
     if (!response.ok) throw Error('Request rejected')
     const data = await response.json()
     if (request !== version) return
-    if (url === '/run') {
+    if (data.problem) throw Error(data.problem)
+    if (url === '/settings') {
+      sessionStorage.settings = 'yes'
+      location.reload()
+      return
+    }
+    if (url === '/run' || url === '/arena') {
       $('answers').replaceChildren()
       $('focus').checked = false
       reviewed = 0
@@ -461,6 +480,7 @@ function navigate(id) {
     if (active) display($('crumb'), b.title)
   }
   if (mobile.matches) collapse(true)
+  if (state) placeMonitor()
   window.scrollTo(0, 0)
 }
 document
@@ -572,7 +592,18 @@ function workspace() {
     latest = newest
     updateList(newest)
   } else updateList($('saved').value)
-  if (initial) navigate(state.busy || !newest ? 'test' : 'results')
+  if (initial) {
+    navigate(
+      sessionStorage.settings
+        ? 'settings'
+        : state.busy
+          ? state.suite === 'Arena'
+            ? 'arena'
+            : 'test'
+          : 'home',
+    )
+    sessionStorage.removeItem('settings')
+  }
 }
 function updateList(selected) {
   const folders = [...new Set(runs().map((r) => r.folder))]

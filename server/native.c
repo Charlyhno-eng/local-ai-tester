@@ -3,10 +3,21 @@
 #include <stdio.h>
 #include <dlfcn.h>
 
-static void discard(const char *s, size_t n, MiniStats stats, void *unused) {}
+static const MiniEngineApiV4 *api;
+static MiniEngine *engine;
+static int inputs;
+static void progress(MiniStats stats) {
+    if (!inputs) inputs = api->base.status(engine).used_tokens - stats.tokens;
+    if (stats.tokens == 1 || stats.tokens % 4 == 0) {
+        printf("|%d %f %f %d\n",stats.tokens,stats.tokens_per_second,stats.first_seconds,inputs);
+        fflush(stdout);
+    }
+}
+static void discard(const char *s, size_t n, MiniStats stats, void *unused) { progress(stats); }
 
 // Encode arbitrary multiline answers without colliding with the frame delimiters.
 static void emit(const char *s, size_t n, MiniStats stats, void *unused) {
+    progress(stats);
     static const char digits[] = "0123456789abcdef";
     for (size_t i = 0; i < n; ++i) {
         unsigned char byte = s[i];
@@ -18,18 +29,20 @@ static void emit(const char *s, size_t n, MiniStats stats, void *unused) {
 int main(int argc, char **argv) {
     if (argc != 3) return 1;
     void *lib = dlopen(argv[1], RTLD_NOW);
-    const MiniEngineApiV4 *api = lib ? dlsym(lib, "mini_engine_api_v4") : NULL;
+    api = lib ? dlsym(lib, "mini_engine_api_v4") : NULL;
     if (!api) { fprintf(stderr, "%s\n", dlerror()); return 1; }
     atomic_bool cancel = false;
     MiniOptions opts = {.model_path=argv[2], .context=4096, .max_tokens=384,
                         .seed=42, .quiet_backend=true};
     const char *error;
-    MiniEngine *engine = api->base.open(&opts, &cancel, &error);
+    engine = api->base.open(&opts, &cancel, &error);
     if (!engine) { fprintf(stderr, "%s\n", error); return 1; }
+    puts("ready"); fflush(stdout);
     char prompt[4096];
     while (fgets(prompt, sizeof prompt, stdin)) {
         prompt[strcspn(prompt, "\n")] = 0;
         for (char *p = prompt; *p; ++p) if (*p == 31) *p = 10;
+        inputs = 0;
         char mode = prompt[0];
         if (mode != 'P') api->base.reset(engine);
         // NULL grammar retains native sampling with a per-request token limit.

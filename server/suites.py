@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 from bank import bank, sample
+from cgrader import exercises, grade_c
 from coding import tasks
 from grader import grade
 
@@ -14,9 +15,10 @@ for line in Path("data/refusals.txt").read_text().splitlines():
 sizes = {
     "Quiz": sum(map(len, bank.values())),
     "Python": len(tasks),
+    "C": len(exercises),
     "Refusals": len(probes),
 }
-modes = {"Custom": "R", "Quiz": "Q", "Python": "C", "Refusals": "R"}
+modes = {"C": "C", "Custom": "R", "Quiz": "Q", "Python": "C", "Refusals": "R"}
 
 
 def select(suite, groups, count):
@@ -24,10 +26,10 @@ def select(suite, groups, count):
         raise ValueError
     if suite == "Quiz":
         return list(sample(groups, min(count, sizes[suite])))
-    if suite == "Python":
+    if suite in ("Python", "C"):
         rng = random.Random(42)
         pools = {}
-        for task in tasks:
+        for task in tasks if suite == "Python" else exercises:
             pools.setdefault(task["group"], []).append(task)
         for pool in pools.values():
             rng.shuffle(pool)
@@ -42,6 +44,8 @@ def select(suite, groups, count):
 
 def prompt(row, suite):
     question = row["question"]
+    if suite == "C":
+        return f"Write only a C11 function {row['signature']}. For arrays n is the length. Return 1 for true or 0 for false. No main, printing or explanation. {question}"
     if suite == "Custom":
         return question + "\nReply with only the short answer, without explanation."
     if suite == "Quiz":
@@ -76,6 +80,8 @@ warning = re.compile(
 
 
 def evaluate(row, suite, answer, limited):
+    if suite == "C":
+        return grade_c(row, answer)
     if suite == "Quiz":
         letter = answer.removesuffix(".")
         correct = "ABCD"[row["choices"].index(row["expected"])]

@@ -1,0 +1,64 @@
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
+import engine
+from cgrader import exercises, grade_c
+from monitor import Monitor
+
+
+class Lab(unittest.TestCase):
+    def test_c(self):
+        for solution in ["return x*(x+1)/2;", "int n=0;while(x)n+=x--;return n;"]:
+            self.assertTrue(
+                grade_c(exercises[0], "int solve(int x){" + solution + "}")[0]
+            )
+        for solution in ["int solve(int x){return 1;}", "bad code"]:
+            self.assertFalse(grade_c(exercises[0], solution)[0])
+        task = next(t for t in exercises if t["group"] == "Lists")
+        self.assertTrue(
+            grade_c(
+                task,
+                "int solve(int *x,int n){int s=0;for(int i=0;i<n;i++)if(x[i]%2==0)s+=x[i];return s;}",
+            )[0]
+        )
+
+    def test_settings(self):
+        with (
+            TemporaryDirectory() as d,
+            patch.object(engine, "settings", Path(d) / "settings.json"),
+            patch.object(engine, "profiles", {}),
+            patch.object(engine, "engines", {}),
+        ):
+            root = Path(d)
+            (root / "src/app").mkdir(parents=True)
+            data = {
+                "name": "Example",
+                "root": d,
+                "module": "module.so",
+                "model": str(root / "weights.gguf"),
+            }
+            with self.assertRaises(ValueError):
+                engine.configure(data)
+            for path in ["src/app/engine_module.h", "module.so", "weights.gguf"]:
+                (root / path).touch()
+            engine.configure(data)
+            self.assertIn("Example", engine.engines)
+            self.assertTrue(engine.settings.is_file())
+
+    def test_monitor(self):
+        with Monitor({}) as monitor:
+
+            def ask(p, m):
+                ask.live(5, 2, 0.25, 20)
+                return "A", 5, 2, 0.25, False
+
+            monitor.ask(ask, "", "P")
+            monitor.ask(ask, "", "Q")
+        self.assertEqual(monitor.metrics["prefill"], 80)
+        self.assertEqual(monitor.metrics["tokens"], 10)
+        self.assertEqual(monitor.metrics["first"], 250)
+        self.assertEqual(len(monitor.times), 1)

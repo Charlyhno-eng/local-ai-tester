@@ -14,6 +14,9 @@
         ><span>Local AI Tester</span>
       </div>
       <nav>
+        <button data-page="home" title="Dashboard">
+          <i data-icon="home"></i><span>Dashboard</span>
+        </button>
         <button data-page="results" title="Comparisons">
           <i data-icon="chart"></i><span>Comparisons</span>
         </button>
@@ -22,6 +25,12 @@
         </button>
         <button data-page="bank" title="My questions">
           <i data-icon="book"></i><span>My questions</span>
+        </button>
+        <button data-page="arena" title="Arena">
+          <i data-icon="arena"></i><span>Arena</span>
+        </button>
+        <button data-page="settings" title="Settings">
+          <i data-icon="settings"></i><span>Settings</span>
         </button>
       </nav>
       <div id="folders">
@@ -42,7 +51,119 @@
       </header>
       <main>
         <div id="notice" role="alert"></div>
-        <div id="results">
+
+        <div id="home">
+          <div class="line">
+            <h1>Dashboard</h1>
+            <button id="standard" class="primary">Run standard quiz</button>
+          </div>
+          <p>Latest 100-question quiz per model · All topics</p>
+          <div id="leaders"></div>
+          <div id="homeLive"></div>
+        </div>
+        <div id="arena" hidden>
+          <h1>Arena</h1>
+          <p>
+            One prompt, one engine at a time. Pick your favorite to update the
+            Elo ranking.
+          </p>
+          <section>
+            <form id="battle">
+              <div id="players"></div>
+              <label
+                >Prompt<textarea
+                  id="challenge"
+                  rows="3"
+                  maxlength="1000"
+                  required
+                  placeholder="Ask every selected model the same question…"
+                ></textarea>
+              </label>
+              <div class="line">
+                <label
+                  ><input id="blind" type="checkbox" checked /> Blind vote ·
+                  Shuffle identities</label
+                ><button id="fight" class="primary">Start round</button>
+              </div>
+            </form>
+          </section>
+          <p id="roundStatus"></p>
+          <div id="replies"></div>
+          <div id="arenaLive"></div>
+          <h2>Arena ranking</h2>
+          <section id="ratings"></section>
+        </div>
+        <div id="settings" hidden>
+          <h1>Engine settings</h1>
+          <p>
+            Connect trusted local projects exposing mini_engine_api_v4. Build
+            the engine first. Changes are saved on this computer.
+          </p>
+          <div class="grid">
+            <section>
+              <h2>Profiles</h2>
+              <div id="profiles"></div>
+              <button id="addProfile">+ New profile</button>
+            </section>
+            <section>
+              <form id="profile">
+                <h2 id="profileHeading">New profile</h2>
+                <label
+                  >Unique model and engine name<input
+                    id="profileName"
+                    required
+                    maxlength="120"
+                    placeholder="Model · Quantization — Engine"
+                /></label>
+                <label
+                  >Project directory<input
+                    id="root"
+                    required
+                    placeholder="/home/user/projects/MyEngine"
+                /></label>
+                <label
+                  >Native module · Relative to project or absolute<input
+                    id="module"
+                    required
+                    placeholder="build/MyEngine-engine.so"
+                /></label>
+                <label
+                  >GGUF model · First shard for split files<input
+                    id="gguf"
+                    required
+                    placeholder="/home/user/models/model.gguf"
+                /></label>
+                <p>
+                  Requires src/app/engine_module.h. Use a new name when changing
+                  models to keep scores separate.
+                </p>
+                <div class="line">
+                  <button class="primary">Save profile</button
+                  ><button type="button" id="removeProfile">Remove</button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </div>
+        <div id="telemetry">
+          <div class="line">
+            <h2><i data-icon="pulse"></i>Performance monitor</h2>
+            <small id="liveLabel"></small>
+          </div>
+          <p id="liveTitle"></p>
+          <div id="charts"></div>
+          <details>
+            <summary>More metrics &amp; sensors</summary>
+            <div id="extra"></div>
+            <p>
+              Host usage · First supported GPU · Intel GPU awake measures time
+              outside RC6. CPU package energy including load and probe · Prefill
+              estimated from input tokens / TTFT · P50 and P95 measure full task
+              latency. A dash means no reading yet or unavailable hardware.
+            </p>
+          </details>
+        </div>
+        <div id="results" hidden>
           <h1>Comparisons</h1>
           <p>Explore saved results across models and test runs.</p>
           <div class="tools">
@@ -128,7 +249,8 @@
           <h1>Model evaluation</h1>
           <p>
             Compare local models on <span id="size"></span> quiz questions, 100
-            Python tasks and 24 sensitive prompts.
+            Python tasks, <span id="cSize"></span> C tasks and 24 sensitive
+            prompts.
           </p>
           <div class="grid">
             <section>
@@ -176,6 +298,7 @@
               <div class="sample" id="detail"></div>
             </section>
           </div>
+          <div id="testLive"></div>
           <section class="scores">
             <h2><i data-icon="chart"></i>Model scores</h2>
             <p id="comparison"></p>
@@ -204,6 +327,7 @@
         </div>
       </main>
     </div>
+    <script src="/lab.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

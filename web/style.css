@@ -534,7 +534,7 @@ small {
   justify-content: center;
   padding: 12px;
 }
-.compact small {
+.compact aside small {
   font-size: 0;
   gap: 0;
   padding: 8px;
@@ -780,4 +780,239 @@ article button {
   .pill {
     white-space: nowrap;
   }
+}
+#leaders,
+#charts,
+#extra,
+#replies {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+}
+#leaders {
+  grid-template-columns: 1fr 2fr;
+}
+#leaders section {
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  min-width: 0;
+}
+#leaders .average {
+  background:
+    radial-gradient(ellipse at 100% 0%, #423573, transparent 76%), #1c1b2c;
+  border-color: #494066;
+}
+.average small,
+#liveLabel {
+  letter-spacing: 1.6px;
+  color: #90e8d8;
+  font: 600 11px monospace;
+}
+.average strong {
+  font-size: clamp(38px, 4vw, 60px);
+  letter-spacing: -2px;
+  line-height: 1.1;
+}
+.average span,
+.signal span {
+  color: #babacc;
+  font-size: 13px;
+}
+#leaders button {
+  display: grid;
+  grid-template-columns: 1fr 2fr auto;
+  background: none;
+  border: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+  gap: 15px;
+  align-items: center;
+  padding: 7px;
+}
+#leaders button:hover {
+  background: #ffffff08;
+}
+.track {
+  height: 7px;
+  border-radius: 8px;
+  background: #303342;
+}
+.track:before {
+  content: '';
+  display: block;
+  width: var(--level);
+  height: 100%;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #9582ff, #71e6cc);
+}
+#telemetry {
+  margin: 28px 0;
+}
+#telemetry h2,
+#home h1 {
+  margin: 0;
+}
+#telemetry p {
+  font-size: 13px;
+  margin: 6px 0 18px;
+}
+#telemetry details {
+  margin-top: 16px;
+}
+#telemetry summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding: 10px 0;
+}
+.signal {
+  background: linear-gradient(150deg, #1b1e2b, #12141e);
+  padding: 15px 16px 0;
+  border-radius: 13px;
+  border: 1px solid #2d3141;
+  overflow: hidden;
+}
+.signal b {
+  font:
+    500 24px/1.7 ui-monospace,
+    monospace;
+  letter-spacing: -1px;
+}
+.signal small {
+  display: inline;
+  color: var(--ink);
+}
+.signal svg {
+  width: 100%;
+  height: 64px;
+  display: block;
+  color: var(--ink);
+  background-image:
+    linear-gradient(#ffffff09 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff08 1px, transparent 1px);
+  background-size:
+    100% 16px,
+    10% 100%;
+}
+#players,
+#profiles {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+#players label,
+#arena .line label {
+  margin: 0;
+  cursor: pointer;
+}
+#players label {
+  background: #20222f;
+  padding: 10px;
+  border-radius: 9px;
+}
+#arena input {
+  accent-color: var(--accent);
+}
+#replies {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  align-items: start;
+}
+#replies pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 14px/1.7 system-ui;
+}
+#replies section,
+#settings section,
+#ratings,
+.signal {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#profiles button {
+  display: grid;
+  text-align: left;
+  justify-content: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+}
+#profiles small {
+  color: var(--green);
+}
+#arena .line,
+#home .line,
+#telemetry .line,
+#settings .line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#ratings .line {
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 760px) {
+  #leaders {
+    grid-template-columns: 1fr;
+  }
+  #charts,
+  #extra {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .signal {
+    padding: 10px 8px 0;
+  }
+  .signal b {
+    font-size: 18px;
+  }
+  .signal span {
+    font-size: 11px;
+  }
+  #leaders button {
+    grid-template-columns: 1fr 1fr auto;
+    font-size: 12px;
+  }
+}
+main small:not(#liveLabel) {
+  margin: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  letter-spacing: 0.5px;
+}
+main small:before {
+  display: none;
+}
+#liveLabel {
+  margin: 0;
+}
+#leaders .average {
+  justify-items: start;
+}
+#profiles button {
+  grid-template-columns: 1fr;
+  text-align: left;
+  width: 100%;
+}
+#profiles {
+  grid-template-columns: minmax(0, 1fr);
+}
+.signal {
+  position: relative;
+}
+.signal output {
+  position: absolute;
+  bottom: 6px;
+  left: 8px;
+  pointer-events: none;
+  color: var(--ink);
+  background: #10141ff2;
+  border: 1px solid #ffffff20;
+  border-radius: 6px;
+  padding: 4px 7px;
+  font: 11px monospace;
 }

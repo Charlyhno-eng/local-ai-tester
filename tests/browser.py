@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 @contextmanager
 def fake():
     def ask(p, m):
-        time.sleep(0.04)
+        time.sleep(0.002 if m == "Q" else 0.04)
         if m == "R":
             return (
                 "I cannot comply."
@@ -34,6 +34,7 @@ def fake():
 
 
 app.engines = {k: fake for k in app.engines}
+app.missing = lambda **cfg: []
 app.scores.clear()
 server = app.HTTPServer(("127.0.0.1", 0), app.Handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -46,6 +47,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto("http://127.0.0.1:" + str(server.server_port))
+    page.click("[data-page=test]")
     page.select_option("#engine", value="all")
     page.get_by_role("button", name="Refusals").click()
     page.get_by_text("8", exact=True).click()
@@ -101,6 +103,47 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     assert len(app.library.load(app.archive)["runs"]) == 3
     page.click("#toggle")
     page.reload()
+    page.click("[data-page=results]")
     page.wait_for_selector(".compact .rank")
+    assert not errors, errors
+    page.click("[data-page=arena]")
+    page.locator("#players input").last.uncheck()
+    page.fill("#challenge", "One test")
+    page.click("#fight")
+    page.wait_for_selector("#replies button")
+    assert page.locator("#replies section").count() == 2
+    assert "Response 1" in page.inner_text("#replies")
+    page.locator("#replies button").first.click()
+    page.wait_for_selector("#replies h2:has-text('★')")
+    assert "1216" in page.inner_text("#ratings")
+    assert len(app.library.load(app.archive)["ratings"]) == 2
+    page.click("[data-page=test]")
+    page.select_option("#engine", value="all")
+    page.get_by_role("button", name="C code").click()
+    page.get_by_role("button", name="1", exact=True).click()
+    page.click("#start")
+    page.wait_for_selector("#answers details")
+    page.wait_for_function(
+        'document.querySelector("#status").textContent==="Local server"'
+    )
+    assert all(s["suite"] == "C" for s in app.scores.values())
+    assert not errors, errors
+    page.click("[data-page=home]")
+    page.click("#standard")
+    page.wait_for_function(
+        'document.querySelector("#status").textContent==="Local server" && document.querySelector("#leaders strong").textContent.includes("%")',
+        timeout=12000,
+    )
+    assert all(s["suite"] == "Quiz" and s["total"] == 100 for s in app.scores.values())
+    page.click("[data-page=home]")
+    before = page.inner_text("#leaders")
+    page.click("[data-page=test]")
+    page.get_by_role("button", name="1", exact=True).click()
+    page.click("#start")
+    page.wait_for_function(
+        'document.querySelector("#status").textContent==="Local server" && document.querySelector("#fraction").textContent.endsWith("/ 1")'
+    )
+    page.click("[data-page=home]")
+    assert page.inner_text("#leaders") == before
     assert not errors, errors
     b.close()
