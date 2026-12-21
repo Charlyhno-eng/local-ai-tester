@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Local AI Tester</title>
+  <link rel="stylesheet" href="/style.css" />
+  <body>
+    <aside>
+      <div class="brand">
+        <svg width="30" height="32" viewBox="0 0 32 32" fill="#ae97ff">
+          <path
+            d="M1 22L10 6h6L4 27zm8 5L21 6h6L15 27zm11 0 8-14 3 6-5 8z"
+          /></svg
+        ><span>Local AI Tester</span>
+      </div>
+      <nav>
+        <button data-page="results" title="Comparisons">
+          <i data-icon="chart"></i><span>Comparisons</span>
+        </button>
+        <button data-page="test" title="Run tests">
+          <i data-icon="play"></i><span>Run tests</span>
+        </button>
+        <button data-page="bank" title="My questions">
+          <i data-icon="book"></i><span>My questions</span>
+        </button>
+      </nav>
+      <div id="folders">
+        <label>Saved folders</label>
+        <div id="folderList"></div>
+      </div>
+      <footer><small id="status">Connecting…</small></footer>
+    </aside>
+    <div class="workspace">
+      <header>
+        <button id="toggle" aria-label="Toggle sidebar">
+          <i data-icon="panel"></i>
+        </button>
+        Workspace <span>/</span><b id="crumb"></b
+        ><button class="primary" id="new">
+          <i data-icon="plus"></i>New test
+        </button>
+      </header>
+      <main>
+        <div id="notice" role="alert"></div>
+        <div id="results">
+          <h1>Comparisons</h1>
+          <p>Explore saved results across models and test runs.</p>
+          <div class="tools">
+            <label>Saved test<select id="saved"></select></label>
+            <label>Compare with<select id="against"></select></label>
+            <button id="organize"><i data-icon="folder"></i>Organize</button>
+          </div>
+          <dialog id="rename">
+            <form id="move">
+              <h2>Organize test</h2>
+              <label
+                >Test name<input id="name" required maxlength="80"
+              /></label>
+              <label
+                >Folder<input
+                  id="folder"
+                  list="foldersData"
+                  required
+                  maxlength="40"
+              /></label>
+              <datalist id="foldersData"></datalist>
+              <div class="actions">
+                <button type="button" id="cancelMove">Cancel</button
+                ><button class="primary">Save changes</button>
+              </div>
+            </form>
+          </dialog>
+          <div id="report"></div>
+        </div>
+        <div id="bank" hidden>
+          <h1>My questions</h1>
+          <p>Build short-answer tests and organize them by topic.</p>
+          <div class="grid">
+            <section>
+              <form id="editor">
+                <h2 id="editorTitle">Add question</h2>
+                <label
+                  >Topic<input
+                    id="topic"
+                    list="topicsData"
+                    required
+                    maxlength="40"
+                    placeholder="Physics"
+                /></label>
+                <datalist id="topicsData"></datalist>
+                <label
+                  >Question<textarea
+                    id="question"
+                    required
+                    maxlength="800"
+                    rows="4"
+                    placeholder="What is the SI unit of force?"
+                  ></textarea>
+                </label>
+                <label
+                  >Accepted answers<textarea
+                    id="expected"
+                    required
+                    maxlength="500"
+                    rows="3"
+                    placeholder="newton&#10;N"
+                  ></textarea>
+                </label>
+                <p>
+                  One answer per line. Matching ignores case, extra spaces and
+                  final periods.
+                </p>
+                <div class="actions">
+                  <button type="reset">Reset</button
+                  ><button class="primary">Save question</button>
+                </div>
+              </form>
+            </section>
+            <section>
+              <h2 id="bankTitle"></h2>
+              <select id="filter" aria-label="Filter by topic"></select>
+              <div id="items"></div>
+              <button id="practice">Test these questions</button>
+            </section>
+          </div>
+        </div>
+        <div id="test" hidden>
+          <h1>Model evaluation</h1>
+          <p>
+            Compare local models on <span id="size"></span> quiz questions, 100
+            Python tasks and 24 sensitive prompts.
+          </p>
+          <div class="grid">
+            <section>
+              <h2><i data-icon="settings"></i>Configuration</h2>
+              <fieldset>
+                <label for="engine">Model and engine</label
+                ><select id="engine"></select>
+                <label class="spaced">Test suite</label>
+                <div id="suites"></div>
+                <p id="description"></p>
+                <div id="topics">
+                  <div class="line">
+                    <label>Topics</label><button id="all"></button>
+                  </div>
+                  <div id="groups"></div>
+                </div>
+                <label>Question count</label>
+                <div id="counts"></div>
+              </fieldset>
+              <button id="start"></button>
+              <div id="error" role="alert"></div>
+            </section>
+            <section id="score">
+              <h2>
+                <i data-icon="chart"></i><span id="heading">Model score</span>
+              </h2>
+              <div class="summary">
+                <div class="ring">
+                  <div>
+                    <strong id="fraction">—</strong
+                    ><span id="caption">No score yet</span>
+                  </div>
+                </div>
+                <span id="model"></span>
+              </div>
+              <div class="metrics">
+                <div>
+                  <b id="accuracy">—</b><span id="metric">Accuracy</span>
+                </div>
+                <div><b id="speed">—</b>Generation tok/s</div>
+                <div><b id="latency">—</b>First token (ms)</div>
+              </div>
+              <div class="sample" id="sample"></div>
+              <div class="sample" id="quiz"></div>
+              <div class="sample" id="detail"></div>
+            </section>
+          </div>
+          <section class="scores">
+            <h2><i data-icon="chart"></i>Model scores</h2>
+            <p id="comparison"></p>
+            <div id="runs">
+              <div class="row">
+                <span>Model</span><span>Test suite</span><span>Result</span
+                ><span>Generation tok/s</span><span>TTFT</span>
+              </div>
+            </div>
+          </section>
+          <section id="review" hidden>
+            <div class="line">
+              <h2>Session review</h2>
+              <button id="clear">Clear answers</button>
+            </div>
+            <p>
+              Answers stay in memory until cleared, replaced by a new run or the
+              server exits.
+            </p>
+            <label
+              ><input id="focus" type="checkbox" />
+              <span id="focusLabel">Show failed tasks only</span></label
+            >
+            <div id="answers"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <script src="/app.js"></script>
+  </body>
+</html>
