@@ -36,13 +36,15 @@ Python evaluation requires Bubblewrap (bwrap), unprivileged user namespaces and 
 
 ## Dashboard, monitoring and Arena
 
-**Dashboard** opens the latest completed benchmark. Select an earlier report to update the table, ranking and performance charts together. The dashboard checks for completed reports every five seconds when idle.
+**Dashboard** opens the latest completed benchmark. The dashboard checks for completed reports every five seconds when idle.
 
-The monitor shows the last 120 readings. Benchmark archives store host measurements roughly every second during questions and at grading boundaries. CPU and RAM include other processes. The dashboard compares the final readings of each model run. For category updates these readings come from the updated category.
+Open **Monitor** on the right of Dashboard or Arena to see the last 120 readings. Benchmark archives store host measurements roughly every second during questions and at grading boundaries. CPU and RAM include other processes. CPU is the fraction of time in use across all cores between Linux /proc/stat samples, excluding idle and I/O wait. A higher percentage means more host activity. The dashboard compares the final readings of each model run. For category updates these readings come from the updated category.
 
 Decode and TTFT follow native token callbacks. Prefill is an estimate using the initial context token count divided by TTFT, including first-token sampling. Generated tokens include the initial benchmark probe and reasoning tokens. Load time covers process startup through native open. Median and P95 measure full inference calls excluding the probe and grading.
 
-**Arena** runs two or more selected profiles sequentially on one prompt, unloading each before the next. The optional blind mode randomizes order and hides names until a vote or reveal. Each profile starts at 1200 Elo. Choosing a winner scores one win against each opponent with a combined K of 32. Skipping leaves ratings unchanged. Only the ratings persist in `.local/library.json`. Arena never updates benchmark scores.
+**System** shows the local inference server configuration. New benchmarks save a snapshot at launch. For older archives the PDF identifies the current export machine.
+
+**Arena** renders GitHub Flavored Markdown. External images load on click. It runs two or more selected profiles sequentially on one prompt, unloading each before the next. The optional blind mode randomizes order and hides names until a vote or reveal. Each profile starts at 1200 Elo. Choosing a winner scores one win against each opponent with a combined K of 32. Skipping leaves ratings unchanged. Only the ratings persist in `.local/library.json`. Arena never updates benchmark scores.
 
 ## Adding a category
 
@@ -53,19 +55,24 @@ Append a new topic to `data/questions/quiz.txt` with a unique heading and one qu
 Which planet has the shortest year?|Mercury|Mars|Earth|Venus
 ```
 
-Restart the server. Select a completed benchmark, pick **Astronomy** and choose **Run category on all models**. Only this topic runs. The new report adds a column and updates the total. Running an existing category replaces its contribution. The original eight topics stay in Quiz to preserve the original question and option order. New topics are independent multiple-choice categories. Add one at a time to the report. Changes to other existing categories or profile paths prevent merging incompatible scores.
+Restart the server. After completing a benchmark, open **New run → Category**, pick **Astronomy** and choose **Run category**. Only this topic runs. The new report adds a column and updates the total. Running an existing category replaces its contribution. The original eight topics stay in Quiz to preserve the original question and option order. New topics are independent multiple-choice categories. Add one at a time to the report. Changes to other existing categories or profile paths prevent merging incompatible scores.
 
 ## Questions and reports
 
-**Questions** loads 20 prompts per page from the selected snapshot. Expand a question to retrieve archived answers. Choose the current bank to inspect new questions before benchmarking them.
+**Questions** loads 20 prompts per page from the selected snapshot. Expand a question to retrieve archived answers. Green borders identify passes, red borders identify failures and neutral borders mark missing records. The text verdict is available independently of color. Choose the current bank to inspect new questions before benchmarking them.
 
-**Reports** generates a local PDF with pdfLaTeX, using a temporary build directory and disabled shell escape. Choose the source report, models, categories and sections. Use the download link if your browser lacks a PDF viewer. Charts use one labeled trace per model and shared vertical scales. Horizontal time excludes pauses and omitted questions. Samples from retained answers can span several runs. Plots retain the highest sample per horizontal bin. RAM and CPU means use all available samples. If the selection lacks complete traces, the report indicates unavailable measurements. For older complete benchmarks the final host samples can still be compared.
+**Reports** generates a local PDF with pdfLaTeX, using a temporary build directory and disabled shell escape. Choose models from the latest benchmark, categories and sections. The preview dialog uses Poppler to render each page from the same PDF offered for download. Without pdftoppm it falls back to the browser PDF viewer.
+
+- Bars show pass rates and correct answer counts. The speed and accuracy index is the harmonic mean of accuracy and decode throughput relative to the fastest selected model, expressed on a scale from 0 to 100. Changing the selection can change the ranking. Grouped vertical bars show accuracy, relative speed and the index side by side, ranked by index.
+- Cumulative accuracy uses complete question archives. Throughput and latency curves use the 1st through 99th percentiles of retained measurements. Compare models on the same categories and check archive coverage.
+- CPU and RAM plots concatenate recorded active intervals in question order, excluding pauses and unsampled questions. A replay can mix sessions. Dense traces show sample means in up to 160 time bins. Tables show coverage, raw sample means and peaks. A partial trace describes only the sampled questions. A final host snapshot cannot establish average consumption.
 
 Keep `.local/` private. The full archive includes report JSON files, verified question snapshots, configuration fingerprints and one JSON file per graded answer under `.local/full/answers/`. Each answer can contain prompts, code, prior attempts, timings and hardware samples. Legacy standalone results remain in `.local/library.json`, `.local/scores.json` and any `.local/answers-*.json` files. Downloaded PDFs are saved wherever your browser places them.
 
 ## Inference measurements
 
-Each test starts with free generation using the native chat sampler, automatic CPU thread selection and a 4096-token context. The dashboard shows native decode speed after the first token and time to first token (TTFT), excluding model loading. Reproduce the measurement with the corresponding engine's benchmark binary and these arguments.
+
+Each test starts with a 4096-token context. The dashboard shows native decode speed after the first token and time to first token (TTFT), excluding model loading. Reproduce the measurement with the corresponding engine's benchmark binary and these arguments.
 
 ```sh
 -m "$MODEL" -c 4096 -s 42 -n 64 -p 'Explain how a solar eclipse happens in 200 words.'
@@ -75,14 +82,13 @@ The adapter resets conversation state before every request. Outside the full ben
 
 ## Full benchmark
 
-Use **Dashboard → Run full benchmark** to evaluate every available profile sequentially. One model stays loaded across the four suites. Each receives 300 quiz questions, 300 Python problems, 300 C problems and 40 refusal probes. The total is out of 940 per model. The refusal portion counts expected behavior, with no credit for unclear responses. This heuristic is different from the standalone refusal cue rate.
+Use **Dashboard → New run → Full suite → Run full benchmark** to evaluate every available profile sequentially. One model stays loaded across the four suites. Each receives 300 quiz questions, 300 Python problems, 300 C problems and 40 refusal probes. The total is out of 940 per model. The refusal portion counts expected behavior, with no credit for unclear responses. This heuristic is different from the standalone refusal cue rate.
 
-Choose **Tokens per attempt** before starting. The default is 1,024 tokens and the other budgets are 2,048 and 3,072. This includes hidden reasoning. When a Python or C answer reaches the limit, the engine retries once with an explicit request for concise code and a grammar for one fenced code block. It receives no grading feedback. The grader evaluates the final answer even if it is still incomplete. **Retries** counts questions that needed another attempt. **Truncated** counts final answers that reached the limit. The two counts can overlap. Task throughput and TTFT describe the retained attempt. Live token counts include retries.
+Choose **Tokens per attempt** before starting. The default is 1,024 tokens and the other budgets are 2,048 and 3,072. This includes hidden reasoning. When a Python or C answer reaches the limit, the engine retries once with an explicit request for concise code and a grammar for one fenced code block. It receives no grading feedback. The grader evaluates the final answer even if it is still incomplete. **Truncated** counts final answers stopped by the token limit or by the repetition detector. During constrained retries a 384-byte suffix made of repetitions of a pattern up to 32 bytes long stops that attempt. The archive retains previous attempts. A complete answer can still fail compilation or grading. Task throughput and TTFT describe the retained attempt. Live token counts include retries.
 
-**Questions** opens the local archive for the selected report, including the first response when a retry occurred. **Rerun model** creates a report that preserves the other model scores. **Retry truncated** reuses the saved verdicts and timings of all finished answers and generates only the remaining ones. Increase the token budget to avoid repeating the same deterministic limit. Progress counts all question slots, including reused results. The engine still runs its initial speed probe. Earlier reports without per-question data require one full pass for that profile before selective replay is available.
+**Questions** opens the local archive for the latest report, including the first response when a retry occurred. **New run → Model → Rerun model** creates a report that preserves the other model scores. **Retry truncated** reuses the saved verdicts and timings of all finished answers and generates only the remaining ones. Selective replay starts directly with a concise code request for capped Python and C answers. C retries use C11 standard headers and a single function with balanced braces and no comment syntax. A second consecutive selective replay for the same profile uses a shorter prompt and preserves the public question and signature. Increase the token budget if necessary. Progress counts all question slots, including reused results. The engine still runs its initial speed probe. Earlier reports without per-question data require one full pass for that profile before selective replay is available.
 
-**Compare with…** shows point differences from the chosen report. Check profile versions, generation settings and question banks when interpreting comparisons. The original reports remain available.
 
 The server continues if the browser closes. **Pause benchmark** stops generation. **Resume benchmark** continues from the first ungraded question, including after a server restart. Restore the same profiles and question bank before resuming. **Restart from zero** discards only the unfinished run after confirmation. The server saves the question, response, verdict and token statistics locally after grading each answer. Treat these files as private data.
 
-Back up `.local/full/` with the rest of your local data. It contains a progress checkpoint updated after each graded answer and one separate report for every completed benchmark. The dashboard lists completed reports even if a model profile is removed. No in-app action deletes completed reports.
+Back up `.local/full/` with the rest of your local data. It contains a progress checkpoint updated after each graded answer and one separate report for every completed benchmark. The dashboard uses the latest completed report. No in-app action deletes completed reports.

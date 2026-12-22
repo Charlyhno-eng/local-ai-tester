@@ -1,9 +1,9 @@
 """One-second host samples and per-request inference counters."""
 
 import time
+from bisect import insort
 from math import ceil
 from pathlib import Path
-from statistics import median
 from threading import Event, Lock, Thread
 
 
@@ -55,7 +55,8 @@ class Monitor:
 
     def hardware(self):
         now = time.monotonic()
-        cpu = list(map(int, read("/proc/stat").splitlines()[0].split()[1:9]))
+        with open("/proc/stat") as stats:
+            cpu = list(map(int, stats.readline().split()[1:9]))
         total, idle = sum(cpu), sum(cpu[3:5])
         mem = {
             line.split()[0]: int(line.split()[1])
@@ -137,6 +138,7 @@ class Monitor:
 
     def ask(self, ask, prompt, mode):
         ask.live = self.live
+        self.metrics["cpuThreads"] = getattr(ask, "threads", 0)
 
         def expanded(size):
             self.metrics.update(context=size, rate=None, first=None, prefill=None)
@@ -155,9 +157,10 @@ class Monitor:
             first=round(first * 1000, 1),
         )
         if mode != "P":
-            self.times.append(elapsed * 1000)
+            insort(self.times, elapsed * 1000)
+            n = len(self.times)
             self.metrics.update(
-                p50=round(median(self.times), 1),
-                p95=round(sorted(self.times)[ceil(len(self.times) * 0.95) - 1], 1),
+                p50=round((self.times[(n - 1) // 2] + self.times[n // 2]) / 2, 1),
+                p95=round(self.times[ceil(n * 0.95) - 1], 1),
             )
         return result

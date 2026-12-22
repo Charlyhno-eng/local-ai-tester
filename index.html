@@ -25,11 +25,13 @@
         <button data-page="arena" title="Arena">
           <i data-icon="arena"></i><span>Arena</span>
         </button>
+        <button data-page="system" title="System">
+          <i data-icon="pulse"></i><span>System</span>
+        </button>
         <button data-page="settings" title="Settings">
           <i data-icon="settings"></i><span>Settings</span>
         </button>
       </nav>
-      <footer><small id="status">Connecting…</small></footer>
     </aside>
     <div id="dock" hidden>
       <button
@@ -41,7 +43,16 @@
       >
         <i data-icon="pulse"></i><span>Monitor</span>
       </button>
-      <div id="monitorBody" hidden></div>
+      <div id="monitorBody" hidden>
+        <div id="telemetry">
+          <div class="line">
+            <h2><i data-icon="pulse"></i>Performance monitor</h2>
+            <small id="liveLabel"></small>
+          </div>
+          <p id="liveTitle"></p>
+          <div id="charts"></div>
+        </div>
+      </div>
     </div>
     <div class="workspace">
       <header>
@@ -53,37 +64,25 @@
       <main>
         <div id="notice" role="alert"></div>
 
+        <div id="system" hidden>
+          <h1>System</h1>
+          <p>Hardware and operating system of the local inference server.</p>
+          <div id="specs"></div>
+        </div>
         <div id="home">
           <div class="line">
             <h1>Dashboard</h1>
           </div>
           <section id="fullPanel">
-            <div class="line">
-              <h2><i data-icon="layers"></i>Full benchmark</h2>
-              <button id="fullRun" class="primary" disabled>
-                Run full benchmark
-              </button>
-            </div>
-            <p id="fullScope"></p>
-            <div class="reportControls">
-              <select
-                id="fullHistory"
-                aria-label="Completed benchmarks"
-                hidden
-              ></select>
-              <select
-                id="baseline"
-                aria-label="Compare with another benchmark"
-                hidden
-              ></select>
-              <label
-                >Tokens per attempt
-                <select id="budget">
-                  <option>1024</option>
-                  <option>2048</option>
-                  <option>3072</option>
-                </select></label
-              >
+            <div class="benchHeader">
+              <div>
+                <h2>Full benchmark</h2>
+              </div>
+              <div class="benchActions">
+                <button class="primary" id="configureRun" disabled>
+                  New run
+                </button>
+              </div>
             </div>
             <div id="fullProgress" hidden>
               <progress id="fullBar"></progress>
@@ -94,16 +93,47 @@
             </div>
             <div id="fullError" role="alert"></div>
             <div id="fullScores"></div>
-            <p id="provenance" hidden></p>
-            <div id="rerunControls" class="reportControls" hidden>
-              <select id="reportModel" aria-label="Report model"></select>
-              <button id="rerunModel">Rerun model</button>
-              <button id="retryLimited">Retry truncated</button>
-            </div>
-            <div class="reportControls" id="categoryControls">
-              <select id="runCategory" aria-label="Benchmark category"></select
-              ><button id="categoryRun">Run category on all models</button>
-            </div>
+            <dialog id="runDialog" aria-labelledby="runTitle">
+              <div class="line">
+                <h2 id="runTitle">New benchmark</h2>
+                <button data-dismiss aria-label="Close settings">✕</button>
+              </div>
+              <div class="runTabs">
+                <button data-scope="all">Full suite</button
+                ><button data-scope="model">Model</button
+                ><button data-scope="category">Category</button>
+              </div>
+              <div id="allControls"><p id="fullScope"></p></div>
+              <div id="rerunControls" hidden>
+                <label>Model<select id="reportModel"></select></label>
+              </div>
+              <div id="categoryControls" hidden>
+                <label>Category<select id="runCategory"></select></label>
+                <p>
+                  Runs on every model in this report. Other categories are
+                  retained.
+                </p>
+              </div>
+              <label
+                >Tokens per attempt<select id="budget">
+                  <option>1024</option>
+                  <option>2048</option>
+                  <option>3072</option>
+                </select></label
+              >
+              <div class="runFooter">
+                <button id="retryLimited" hidden>Retry truncated</button>
+                <button id="fullRun" class="primary" disabled>
+                  Run full benchmark
+                </button>
+                <button class="primary" id="rerunModel" hidden>
+                  Rerun model
+                </button>
+                <button class="primary" id="categoryRun" hidden>
+                  Run category
+                </button>
+              </div>
+            </dialog>
           </section>
           <div class="line">
             <h2><i data-icon="chart"></i>Full benchmark ranking</h2>
@@ -118,7 +148,6 @@
             </div>
             <p id="rankNote"></p>
           </section>
-          <div id="homeLive"></div>
         </div>
         <div id="arena" hidden>
           <h1>Arena</h1>
@@ -215,14 +244,6 @@
             </section>
           </div>
         </div>
-        <div id="telemetry">
-          <div class="line">
-            <h2><i data-icon="pulse"></i>Performance monitor</h2>
-            <small id="liveLabel"></small>
-          </div>
-          <p id="liveTitle"></p>
-          <div id="charts"></div>
-        </div>
         <div id="questions" hidden>
           <h1>Questions</h1>
           <p>Browse the question bank and inspect archived answers.</p>
@@ -245,32 +266,55 @@
         <div id="reports" hidden>
           <h1>Reports</h1>
           <p>
-            Build a local PDF with LaTeX. Select a benchmark and customize the
-            analysis.
+            Build a local PDF with LaTeX. Customize the analysis of the latest benchmark.
           </p>
           <section>
-            <select id="pdfReport" aria-label="Report source"></select>
-            <h2>Models</h2>
-            <div class="options" id="pdfModels"></div>
-            <h2>Categories</h2>
-            <div class="options" id="pdfCategories"></div>
-            <h2>Sections</h2>
-            <div class="options" id="pdfInclude"></div>
-            <p>
-              Time series require archived samples. CPU and memory measurements
-              include all processes on the host.
-            </p>
+            <div class="reportGrid">
+              <div>
+                <h2>Models</h2>
+                <div class="options" id="pdfModels"></div>
+                <h2>Categories</h2>
+                <div class="options" id="pdfCategories"></div>
+              </div>
+              <div>
+                <h2>Sections</h2>
+                <div class="options" id="pdfInclude"></div>
+                <p>
+                  Time series require archived samples. CPU and memory
+                  measurements include all processes on the host.
+                </p>
+              </div>
+            </div>
             <div class="reportControls">
               <button class="primary" id="generate">Generate PDF</button
-              ><a id="download" hidden download="benchmark.pdf"
-                >Download PDF ↓</a
               ><span role="status" id="pdfState"></span>
             </div>
           </section>
-          <iframe hidden title="PDF preview" id="preview"></iframe>
+          <dialog id="pdfDialog" aria-label="PDF preview">
+            <div class="line">
+              <h2>Report preview</h2>
+              <div id="pageTools">
+                <button aria-label="Previous page" id="backPage">‹</button
+                ><span id="pageNumber"></span
+                ><button aria-label="Next page" id="forwardPage">›</button
+                ><button aria-label="Zoom out" id="zoomOut">−</button
+                ><button aria-label="Zoom in" id="zoomIn">+</button>
+              </div>
+              <a id="download" hidden download="benchmark.pdf">Download PDF ↓</a
+              ><button data-dismiss aria-label="Close preview">✕</button>
+            </div>
+            <div
+              hidden
+              id="preview"
+              tabindex="0"
+              aria-label="Report pages"
+            ></div>
+          </dialog>
         </div>
       </main>
     </div>
+    <script src="/marked.js"></script>
+    <script src="/purify.js"></script>
     <script src="/lab.js"></script>
     <script src="/app.js"></script>
   </body>

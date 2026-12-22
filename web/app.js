@@ -28,16 +28,26 @@ function display(node, value) {
 }
 
 function render() {
-  display($('status'), state.busy ? 'Running' : 'Local server')
   lab()
 }
 let timer,
   version = 0
+function poll() {
+  if (!document.hidden) refresh()
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state && timer) poll()
+})
 async function refresh(url = '/api', body) {
   clearTimeout(timer)
+  timer = null
   const request = ++version
   try {
     const headers = { 'X-Review-Cursor': 'summary' }
+    if (!body && state) {
+      headers['X-Reports-Id'] = state.full.reports[0]?.id || 'empty'
+      if ($('monitorBody').hidden) headers['X-Monitor'] = 'off'
+    }
     const response = await fetch(
       url,
       body
@@ -57,16 +67,27 @@ async function refresh(url = '/api', body) {
       location.reload()
       return
     }
+    if (!data.full.reports) data.full.reports = state.full.reports
     const initial = !state
     state = data
+    if (url === '/arena' && $('challenge').value === body.question)
+      $('challenge').value = ''
     if (initial) {
       setupLab()
+      for (const [title, fields] of Object.entries(state.system)) {
+        const card = node('section')
+        const list = node('dl')
+        for (const [key, value] of Object.entries(fields))
+          list.append(node('dt', key), node('dd', value))
+        card.append(node('h2', title), list)
+        $('specs').append(card)
+      }
       navigate(sessionStorage.settings ? 'settings' : 'home')
       sessionStorage.removeItem('settings')
     }
     display($('notice'), '')
     render()
-    timer = setTimeout(() => refresh(), state.busy ? 650 : 5000)
+    timer = setTimeout(poll, state.busy ? 650 : 5000)
   } catch (e) {
     if (request !== version) return
     display(
@@ -76,12 +97,11 @@ async function refresh(url = '/api', body) {
     )
     if (body) {
       if (state) render()
-      timer = setTimeout(() => refresh(), 1500)
+      timer = setTimeout(poll, 1500)
       return
     }
-    display($('status'), 'Disconnected')
 
-    timer = setTimeout(() => refresh(), 2000)
+    timer = setTimeout(poll, 2000)
   }
 }
 function node(tag, text, cls) {
@@ -148,17 +168,9 @@ function categories(report) {
     : Object.keys(state.sizes)
 }
 function setupArchives(reports) {
-  for (const id of ['questionReport', 'pdfReport']) {
-    $(id).replaceChildren(
-      ...reports.map(
-        (r, i) =>
-          new Option(
-            (i ? '' : 'Latest · ') + new Date(r.date).toLocaleString('en-GB'),
-            r.id,
-          ),
-      ),
-    )
-  }
+  $('questionReport').replaceChildren()
+  if (reports.length)
+    $('questionReport').add(new Option('Latest benchmark', reports[0].id))
   $('questionReport').add(new Option('Current question bank', ''))
   $('questionReport').onchange = () => {
     $('questionCategory').replaceChildren(
@@ -170,7 +182,6 @@ function setupArchives(reports) {
     resetPage()
   }
   $('questionReport').onchange()
-  $('pdfReport').onchange = configurePdf
   configurePdf()
 }
 let page = 0,
@@ -243,6 +254,7 @@ async function loadQuestions() {
             if (!a)
               block.append(node('p', 'No archived answer for this model.'))
             else {
+              block.classList.add(a.hit ? 'passed' : 'failed')
               block.append(
                 node(
                   'p',
@@ -293,23 +305,64 @@ function choices(id, entries) {
     input.type = 'checkbox'
     input.value = value
     input.checked = true
-    label.append(input, node('span', title))
+    label.append(
+      input,
+      id === 'pdfModels' ? modelLabel(title) : node('span', title),
+    )
     root.append(label)
   }
   root.onchange = clearPdf
 }
+let zoom = 1,
+  activePage = 0
+function pagePosition() {
+  const view = $('preview')
+  if ($('pageTools').hidden || !view.childElementCount) return
+  const edge = view.getBoundingClientRect().top + view.clientHeight / 2
+  const pages = Array.from(view.children)
+  activePage = pages.findIndex(
+    (el) => el.getBoundingClientRect().bottom >= edge,
+  )
+  if (activePage < 0) activePage = pages.length - 1
+  display($('pageNumber'), activePage + 1 + ' / ' + pages.length)
+  $('backPage').disabled = activePage === 0
+  $('forwardPage').disabled = activePage === pages.length - 1
+}
+function jumpPage(index) {
+  const view = $('preview')
+  const page = view.children[index]
+  if (page)
+    view.scrollTop +=
+      page.getBoundingClientRect().top - view.getBoundingClientRect().top
+}
+function adjustZoom(next) {
+  const current = activePage
+  zoom = next
+  $('preview').style.setProperty('--page-width', zoom * 100 + '%')
+  $('preview').style.setProperty('--page-limit', zoom * 820 + 'px')
+  $('zoomOut').disabled = zoom <= 0.75
+  $('zoomIn').disabled = zoom >= 3
+  jumpPage(current)
+  pagePosition()
+}
+$('zoomIn').onclick = () => adjustZoom(zoom + 0.25)
+$('zoomOut').onclick = () => adjustZoom(zoom - 0.25)
+$('backPage').onclick = () => jumpPage(activePage - 1)
+$('forwardPage').onclick = () => jumpPage(activePage + 1)
+$('preview').onscroll = pagePosition
 let pdfVersion = 0,
   pdfUrl
 function clearPdf() {
+  $('pdfDialog').close()
   pdfVersion++
   if (pdfUrl) URL.revokeObjectURL(pdfUrl)
-  $('preview').removeAttribute('src')
+  $('preview').replaceChildren()
   $('preview').hidden = $('download').hidden = true
   display($('pdfState'), '')
 }
 function configurePdf() {
   clearPdf()
-  const report = selectedReport('pdfReport')
+  const report = state.full.reports[0]
   $('generate').disabled = !report
   if (!report) return display($('pdfState'), 'Complete a benchmark first.')
   choices(
@@ -323,9 +376,12 @@ function configurePdf() {
   choices('pdfInclude', [
     ['scores', 'Accuracy charts'],
     ['speed', 'Inference metrics'],
+    ['comparison', 'Speed and accuracy index'],
     ['ram', 'RAM over time'],
     ['cpu', 'CPU over time'],
-    ['rate', 'Decode over time'],
+    ['rate', 'Throughput distribution'],
+    ['latency', 'Latency distribution'],
+    ['progress', 'Accuracy over questions'],
   ])
 }
 $('generate').onclick = async () => {
@@ -336,16 +392,46 @@ $('generate').onclick = async () => {
   display($('pdfState'), 'Compiling locally…')
   $('generate').disabled = true
   try {
-    const blob = await post('/pdf', {
-      report: $('pdfReport').value,
+    const result = await post('/pdf', {
+      preview: true,
+      report: state.full.reports[0].id,
       models: checked('pdfModels'),
       categories: checked('pdfCategories'),
       include: checked('pdfInclude'),
     })
     if (v !== pdfVersion) return
+    const native = result instanceof Blob
+    const blob = native
+      ? result
+      : new Blob([Uint8Array.from(atob(result.pdf), (c) => c.charCodeAt(0))], {
+          type: 'application/pdf',
+        })
     pdfUrl = URL.createObjectURL(blob)
-    $('preview').src = $('download').href = pdfUrl
+    $('download').href = pdfUrl
+    $('download').download =
+      'benchmark-' + state.full.reports[0].id.slice(0, 8) + '.pdf'
+    $('pageTools').hidden = native
+    if (native) {
+      const frame = node('iframe')
+      frame.title = 'PDF preview'
+      frame.src = pdfUrl
+      $('preview').append(frame)
+    } else {
+      for (const [i, page] of result.pages.entries()) {
+        const img = node('img')
+        img.width = 1202
+        img.height = 1700
+        img.onload = pagePosition
+        img.alt = 'Report page ' + (i + 1) + ' of ' + result.pages.length
+        img.src = 'data:image/png;base64,' + page
+        $('preview').append(img)
+      }
+    }
     $('preview').hidden = $('download').hidden = false
+    $('pdfDialog').showModal()
+    $('preview').scrollTo(0, 0)
+    activePage = 0
+    adjustZoom(1)
     display($('pdfState'), 'PDF ready')
   } catch (e) {
     if (v === pdfVersion) display($('pdfState'), e.message)

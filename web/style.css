@@ -523,10 +523,6 @@ aside span {
   color: white;
   background: #ffffff06;
 }
-footer {
-  margin-top: auto;
-  padding: 20px 0;
-}
 small {
   width: fit-content;
   margin: auto;
@@ -1065,11 +1061,6 @@ form label {
 #fullPanel p {
   margin: 10px 0 16px;
 }
-#fullHistory {
-  width: auto;
-  max-width: 100%;
-  font-size: 12px;
-}
 #fullBar {
   display: block;
   width: 100%;
@@ -1248,9 +1239,6 @@ input:not([type='checkbox']):focus {
   color: #ccd0e1;
   font-size: 14px;
   margin: 6px 0 14px;
-}
-#fullHistory {
-  margin-bottom: 12px;
 }
 #fullPanel .fullNote {
   padding-top: 14px;
@@ -1569,6 +1557,7 @@ main .missing .modelLabel small:last-child {
   background: #131623;
 }
 .roundPrompt pre {
+  overflow-wrap: anywhere;
   margin: 10px 0 0;
 }
 #replies > button {
@@ -1582,7 +1571,7 @@ main .missing .modelLabel small:last-child {
   overflow-wrap: anywhere;
   padding: 20px;
 }
-#replies h2 {
+#replies section > h2 {
   font-size: 15px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
@@ -1594,17 +1583,16 @@ main .missing .modelLabel small:last-child {
   border-color: #439c86;
   background: linear-gradient(145deg, #17312f, var(--surface));
 }
-#replies .winner h2 {
+#replies .winner > h2 {
   color: var(--green);
 }
-#replies p {
+#replies section > p {
   margin: 0;
   font: 12px/1.6 monospace;
 }
 .responseText {
   flex: 1;
   line-height: 1.72;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   min-width: 0;
   max-height: max(360px, 55vh);
@@ -1818,9 +1806,6 @@ main .missing .modelLabel small:last-child {
   max-width: 100%;
   width: auto;
   font-size: 12px;
-}
-.reportControls #fullHistory {
-  margin: 0;
 }
 #analysisPanel {
   margin-top: 24px;
@@ -2103,7 +2088,10 @@ main input[type='search'] {
     flex-wrap: wrap;
   }
 }
-@media (max-width: 760px) {
+#fullPanel {
+  container-type: inline-size;
+}
+@container (max-width: 780px) {
   #fullScores table,
   #fullScores tbody {
     display: block;
@@ -2139,7 +2127,298 @@ main input[type='search'] {
   #fullScores tbody td:last-child {
     font-size: 14px;
   }
+}
+@media (max-width: 760px) {
   .reportControls select {
     width: 100%;
   }
 }
+#questionsList article {
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+}
+#questionsList article.passed {
+  border-color: #3dd5a0;
+}
+#questionsList article.failed {
+  border-color: #ff717e;
+}
+main #fullPanel {
+  background: var(--surface);
+  border-color: var(--line);
+  padding: 0;
+  overflow: hidden;
+}
+.benchHeader,
+.benchActions,
+.runFooter,
+.runTabs {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.benchHeader {
+  justify-content: space-between;
+  padding: 22px 24px;
+}
+.benchHeader select {
+  margin: 0 !important;
+  border: none;
+  background: transparent;
+  color: var(--dim);
+  padding: 4px 0;
+  cursor: pointer;
+}
+.benchHeader select:hover {
+  color: inherit;
+}
+.benchHeader option {
+  background: var(--surface);
+}
+#fullPanel #fullScores :is(td, th) {
+  padding: 16px;
+}
+#fullScores thead {
+  background: #ffffff04;
+}
+#fullScores tbody tr:last-child > * {
+  border-bottom: 0;
+}
+#fullScores tbody tr:hover {
+  background: #ffffff03;
+}
+#fullScores th .modelLabel {
+  display: grid;
+  gap: 3px;
+  font-size: 14px;
+}
+#fullScores th small {
+  font-weight: 400;
+  color: var(--dim);
+  font-size: 12px;
+}
+#fullPanel :is(#fullProgress, #fullError:not(:empty)) {
+  padding: 0 24px 12px;
+}
+main dialog {
+  color: inherit;
+  background: #161822;
+  box-shadow: 0 24px 100px #0009;
+  width: min(470px, 94vw);
+}
+main dialog::backdrop {
+  background: #050611bb;
+  backdrop-filter: blur(6px);
+}
+main dialog .line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+main dialog h2 {
+  margin: 0;
+}
+#runDialog label {
+  display: grid;
+  gap: 7px;
+  margin: 18px 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+#runDialog select {
+  width: 100%;
+  min-width: 0;
+  padding: 11px;
+}
+.runFooter {
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+.runTabs {
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  margin: 18px 0;
+}
+main .runTabs button[aria-pressed] {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--dim);
+  box-shadow: none;
+  border-radius: 0;
+  padding: 10px 0;
+}
+main .runTabs button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+#pdfDialog {
+  width: min(1200px, 96vw);
+  padding: 14px 20px;
+  max-height: 96dvh;
+}
+#pdfDialog #preview {
+  height: calc(94dvh - 90px);
+  margin-top: 12px;
+}
+#pdfDialog #download {
+  margin-left: auto;
+  font-size: 14px;
+}
+@container (max-width: 780px) {
+  .benchHeader {
+    padding: 16px;
+  }
+  .benchActions {
+    justify-content: space-between;
+    width: 100%;
+  }
+  #fullPanel #fullScores tbody :is(td, th) {
+    padding: 6px 0;
+  }
+}
+@media (max-width: 760px) {
+  #pdfDialog .line {
+    flex-wrap: wrap;
+  }
+  #pdfDialog h2 {
+    font-size: 14px;
+  }
+}
+#preview {
+  overflow: auto;
+  background: #0a0b10;
+  overscroll-behavior: contain;
+}
+#preview img {
+  display: block;
+  width: min(var(--page-width), var(--page-limit));
+  height: auto;
+  max-width: none;
+  margin: 0 auto 16px;
+}
+#preview iframe {
+  border: 0;
+  width: 100%;
+  height: 100%;
+}
+#pdfDialog .line {
+  margin: 0;
+}
+#download {
+  text-decoration: none;
+  font-weight: 600;
+}
+
+#pageTools {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  gap: 6px;
+  margin-left: auto;
+}
+#pageTools button {
+  font-size: 20px;
+  line-height: 1;
+  min-width: 32px;
+}
+#pageNumber {
+  min-width: 48px;
+  text-align: center;
+}
+@container (max-width: 780px) {
+  #fullScores tr {
+    padding: 10px 16px;
+    position: relative;
+    gap: 3px 12px;
+  }
+  #fullScores tbody td:last-child {
+    position: absolute;
+    right: 16px;
+    top: 10px;
+    font-size: 18px;
+  }
+  #fullScores tbody td:last-child:before {
+    display: none;
+  }
+  #fullScores tbody th:first-child {
+    margin-right: 66px;
+  }
+}
+@container (min-width:500px) and (max-width:780px) {
+  #fullScores tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  #pageTools {
+    order: 4;
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  #pdfDialog .line {
+    gap: 4px;
+  }
+  #pdfDialog {
+    padding: 8px 10px;
+  }
+  #pdfDialog #preview {
+    height: calc(94dvh - 112px);
+  }
+}
+.reportGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+  gap: 22px;
+}
+#reports .reportGrid h2:first-child,
+#reports #pdfDialog h2 {
+  margin-top: 0;
+}
+#reports #pdfInclude {
+  display: grid;
+  gap: 14px;
+}
+#reports .options label {
+  cursor: pointer;
+  gap: 12px;
+}
+#reports .options label:hover {
+  color: var(--accent);
+}
+#reports .reportControls {
+  margin: 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+#reports #pdfReport {
+  margin-top: 10px;
+}
+#pdfState {
+  font-size: 13px;
+  color: var(--dim);
+}
+
+#specs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 370px), 1fr));
+  gap: 18px;
+}
+#specs section { margin: 0; min-width: 0; }
+#specs dl { display: grid; grid-template-columns: auto 1fr; gap: 16px 22px; font-size: 14px; }
+#specs dt { color: #a7aec6; }
+#specs dd { margin: 0; overflow-wrap: anywhere; }
+.responseText :is(h1,h2,h3,h4,h5,h6) { line-height: 1.3; margin: 1em 0 .45em; }
+.responseText h1 { font-size: 1.55em; }
+.responseText h2 { font-size: 1.3em; }
+.responseText p { margin: .75em 0; color: inherit; font-size: inherit; }
+.responseText > :first-child { margin-top: 0; }
+.responseText blockquote { border-left: 3px solid var(--green); margin: 1em 0; padding-left: 1em; }
+.responseText a { color: #8ed4ff; }
+.responseText :not(pre) > code { background: #ffffff12; padding: 2px 4px; border-radius: 4px; }
+.responseText :is(td,th) { white-space: normal; border: 1px solid var(--line); padding: 8px; }
+.responseText input { width: auto; }
+.responseText img { max-width: 100%; }

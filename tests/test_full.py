@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from contextlib import contextmanager
@@ -11,6 +12,21 @@ import full
 
 
 class FullBenchmark(unittest.TestCase):
+    def test_poll_only_fetches_changed_reports_and_visible_charts(self):
+        state = {
+            "full": {"reports": [{"id": "current"}]},
+            "library": {},
+            "series": [{"cpu": 14}],
+            "review": [],
+        }
+        with patch.object(app, "state", state):
+            cached = json.loads(app.snapshot("summary", "current", False))
+            self.assertNotIn("reports", cached["full"])
+            self.assertEqual(cached["series"], [])
+            updated = json.loads(app.snapshot("summary", "old", True))
+            self.assertEqual(updated["full"]["reports"], state["full"]["reports"])
+            self.assertEqual(updated["series"], state["series"])
+
     def test_resume_and_preserve(self):
         rows = full.questions()
         self.assertEqual(len(rows), 940)
@@ -124,6 +140,37 @@ class FullBenchmark(unittest.TestCase):
                 prompts, [app.prompt(rows[i], "C") for i in (886, 886, 887)]
             )
 
+    def test_replay_prompts_are_distinct_and_keep_the_public_task(self):
+        for row in (full.questions()[300], full.questions()[600]):
+            row["expected"] = ["PRIVATE_REFERENCE"]
+            variants = [
+                app.replay_prompt(row, row["suite"], compact, retry)
+                for compact in (True, False)
+                for retry in (True, False)
+            ]
+            self.assertEqual(len(set(variants)), 4)
+            for variant in variants:
+                self.assertIn(row["question"], variant)
+                self.assertIn(row.get("signature", "def solve(x):"), variant)
+                self.assertNotIn("PRIVATE_REFERENCE", variant)
+
+    def test_resume_pins_cpu_preference(self):
+        calls = []
+
+        @contextmanager
+        def factory(threads=1):
+            calls.append(threads)
+            yield object()
+
+        with (
+            patch.object(app, "engines", {"model": factory}),
+            patch.object(app, "thread_limits", {"model": 1}),
+        ):
+            for job in (None, {}, {"threads": {"model": 2}}):
+                with app.session("model", job):
+                    pass
+        self.assertEqual(calls, [1, 0, 2])
+
     def test_selective_replay_and_retry_preserve_baseline(self):
         rows = full.questions()[600:602]
         queue = ["target", "other"]
@@ -170,13 +217,13 @@ class FullBenchmark(unittest.TestCase):
             latest, prior = full.load()["reports"]
             self.assertEqual(prior, original)
             self.assertEqual(latest["scores"]["other"], prior["scores"]["other"])
-            self.assertEqual([(m, b) for _, m, b in calls], [("c", 2048), ("x", 2048)])
+            self.assertEqual([(m, b) for _, m, b in calls], [("x", 2048)])
             score = latest["scores"]["target"]
             self.assertEqual(
-                (score["hits"], score["truncated"], score["retried"]), (2, 0, 1)
+                (score["hits"], score["truncated"], score["retried"]), (2, 0, 0)
             )
             records = full.answers(score, "target")
-            self.assertEqual(records[0]["attempts"][0]["answer"], "short")
+            self.assertEqual(records[0]["attempts"], [])
             self.assertEqual(records[0]["answer"], "complete")
             self.assertEqual(
                 records[1], full.answers(prior["scores"]["target"], "target")[1]

@@ -42,6 +42,10 @@ function countPlayers() {
   if (!state.busy) $('fight').disabled = n < 2
 }
 function setupLab() {
+  for (const b of document.querySelectorAll('[data-dismiss]'))
+    b.onclick = () => b.closest('dialog').close()
+  for (const tab of document.querySelectorAll('[data-scope]'))
+    tab.onclick = () => chooseScope(tab.dataset.scope)
   $('players').onchange = countPlayers
   readSensors()
 
@@ -99,7 +103,6 @@ function setupLab() {
       blind: $('blind').checked,
     })
   }
-  $('challenge').value = state.arena?.question || ''
   $('runCategory').replaceChildren(
     ...Object.entries(state.sizes).map(
       ([k, n]) => new Option(k + ' · ' + n + ' questions', k),
@@ -143,7 +146,7 @@ function arena() {
   display(
     $('roundStatus'),
     active
-      ? 'Generating response ' +
+      ? (state.probing ? 'Loading model ' : 'Generating response ') +
           state.position +
           ' of ' +
           state.queue.length +
@@ -166,8 +169,8 @@ function arena() {
   const root = $('replies')
   root.replaceChildren()
   if (!a) return
-  const prompt = node('details', null, 'roundPrompt')
-  prompt.append(node('summary', 'Round prompt'), node('pre', a.question))
+  const prompt = node('div', null, 'roundPrompt')
+  prompt.append(node('strong', 'Round prompt'), node('pre', a.question))
   const cards = node('div', null, 'answerGrid')
   root.append(prompt, cards)
   const ready =
@@ -206,16 +209,42 @@ function arena() {
 }
 function formattedAnswer(answer) {
   const body = node('div', null, 'responseText')
-  answer.split('```').forEach((text, i) => {
-    if (!text.trim()) return
-    if (i % 2) {
-      const code = node(
-        'pre',
-        text.replace(/^[a-zA-Z0-9_+#.-]*\n/, '').trimEnd(),
-      )
-      body.append(code)
-    } else body.append(node('div', text.trim()))
+  const renderer = new marked.Renderer()
+  renderer.html = ({ text }) => node('span', text).innerHTML
+  renderer.image = ({ href, text }) => {
+    const link = node('a', 'View image · ' + (text || href))
+    link.setAttribute('href', href)
+    link.setAttribute('data-image', 'true')
+    return link.outerHTML
+  }
+  const fragment = DOMPurify.sanitize(marked.parse(answer, { gfm: true, renderer }), {
+    RETURN_DOM_FRAGMENT: true,
+    ALLOWED_TAGS: [
+      'p', 'br', 'hr', 'strong', 'em', 'del', 's', 'blockquote', 'pre', 'code',
+      'ul', 'ol', 'li', 'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+      'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'input',
+    ],
+    ALLOWED_ATTR: ['href', 'title', 'alt', 'align', 'start', 'checked', 'disabled', 'type'],
   })
+  for (const input of fragment.querySelectorAll('input')) {
+    input.type = 'checkbox'
+    input.disabled = true
+  }
+  for (const link of fragment.querySelectorAll('a[href]')) {
+    link.rel = 'noopener noreferrer'
+    link.target = '_blank'
+    if (link.dataset.image && ['https:', 'http:'].includes(link.protocol)) {
+      link.onclick = (event) => {
+        event.preventDefault()
+        const image = new Image()
+        image.alt = link.textContent
+        image.referrerPolicy = 'no-referrer'
+        image.src = link.href
+        link.replaceWith(image)
+      }
+    }
+  }
+  body.append(fragment)
   return body
 }
 const signals = [
@@ -229,18 +258,19 @@ const signals = [
   ['tokens', 'Generated', 'tok'],
 ]
 function placeMonitor() {
-  const side = !$('arena').hidden
-  const destination = side ? 'monitorBody' : 'homeLive'
+  const side = !$('arena').hidden || !$('home').hidden
   const open = side && localStorage.monitorOpen === 'true'
   $('dock').hidden = !side
   $('monitorBody').hidden = !open
   $('monitorToggle').setAttribute('aria-expanded', open)
   document.body.classList.toggle('monitorOpen', open)
-  if ($('telemetry').parentNode !== $(destination))
-    $(destination).append($('telemetry'))
   $('monitorToggle').onclick = () => {
     localStorage.monitorOpen = String(!open)
     placeMonitor()
+    if (!open) {
+      charts()
+      if (state.series && timer) poll()
+    }
   }
 }
 let idlePoints = []
@@ -252,7 +282,7 @@ async function readSensors() {
       !state.busy &&
       !state.series &&
       !document.hidden &&
-      (!$('home').hidden || !$('monitorBody').hidden)
+      !$('monitorBody').hidden
     ) {
       idlePoints = await (await fetch('/sensors')).json()
       if (!state.busy && !state.series) charts()
@@ -263,6 +293,7 @@ async function readSensors() {
   }
 }
 function charts() {
+  if ($('monitorBody').hidden) return
   const points = state.series || idlePoints
   display(
     $('liveLabel'),
@@ -396,11 +427,12 @@ function showPerformance(scores) {
     ['Decode throughput', (s) => s.tps, 'tok/s'],
     ['First token', (s) => s.ttft, 'ms'],
     ['Host RAM · final sample', (s) => s.metrics?.ram, 'GiB'],
-    ['Host CPU · final sample', (s) => s.metrics?.cpu, '%'],
+    ['Host CPU used · final sample', (s) => s.metrics?.cpu, '%'],
   ]) {
     const panel = node('div', null, 'measure')
     panel.append(node('h3', title))
-    const ceiling = Math.max(1, ...scores.map(([, s]) => read(s) || 0))
+    const ceiling =
+      unit === '%' ? 100 : Math.max(1, ...scores.map(([, s]) => read(s) || 0))
     for (const [i, [model, s]] of scores.entries()) {
       const value = read(s)
       const row = node('div', null, 'metricBar')
@@ -419,11 +451,27 @@ function showPerformance(scores) {
   }
   display(
     $('rankNote'),
-    'Higher throughput and shorter first-token times are better. Host readings include other applications. A dash indicates missing data.',
+    'Higher throughput and shorter first-token times are better. CPU shows the share in use across all cores, on a 0–100% scale. Final CPU and RAM readings include other applications and can differ from sustained load.',
   )
 }
+let scope = 'all'
+function chooseScope(value) {
+  scope = value
+  for (const tab of document.querySelectorAll('[data-scope]'))
+    tab.setAttribute('aria-pressed', tab.dataset.scope === scope)
+  for (const [id, key] of Object.entries({
+    allControls: 'all',
+    fullRun: 'all',
+    rerunControls: 'model',
+    rerunModel: 'model',
+    categoryControls: 'category',
+    categoryRun: 'category',
+  }))
+    $(id).hidden = key !== scope
+  updateReportControls()
+}
 function updateReportControls() {
-  const report = state.full.reports.find((r) => r.id === $('fullHistory').value)
+  const report = state.full.reports[0]
   const score = report?.scores[$('reportModel').value]
   const blocked = state.busy || !!state.full.pending
   $('retryLimited').disabled = blocked || !score?.history || !score.truncated
@@ -431,64 +479,24 @@ function updateReportControls() {
   $('rerunModel').disabled = blocked || !$('reportModel').value
   display($('rerunModel'), score ? 'Rerun model' : 'Add model')
   $('retryLimited').hidden =
-    !score?.history || score.incomplete || !score.truncated
+    scope !== 'model' || !score?.history || score.incomplete || !score.truncated
   $('budget').disabled = blocked
 }
 function showFullReport() {
-  const report = state.full.reports.find((r) => r.id === $('fullHistory').value)
+  const report = state.full.reports[0]
   const root = $('fullScores')
   root.replaceChildren()
   const scores = Object.entries(report?.scores || {}).sort(
     (a, b) => b[1].hits / b[1].total - a[1].hits / a[1].total,
   )
   showRanking(scores)
-  $('analysisPanel').hidden = $('rerunControls').hidden = !scores.length
+  $('analysisPanel').hidden = !scores.length
 
-  $('categoryControls').hidden = !scores.length
+  for (const tab of document.querySelectorAll(
+    '[data-scope]:not([data-scope=all])',
+  ))
+    tab.hidden = !scores.length
   if (!scores.length) return
-  const baseline = $('baseline')
-  const old = baseline.value
-  baseline.replaceChildren(
-    new Option('Compare with…', ''),
-    ...state.full.reports
-      .filter((r) => r.id !== report.id)
-      .map((r) => new Option(new Date(r.date).toLocaleString('en-GB'), r.id)),
-  )
-  if ([...baseline.options].some((o) => o.value === old)) baseline.value = old
-  baseline.hidden = baseline.options.length < 2
-  baseline.onchange = showFullReport
-  const ref = state.full.reports.find((r) => r.id === baseline.value)
-  const info = []
-  if (report.category)
-    info.push('Updated ' + report.category + ' for all models.')
-  else if (report.source) {
-    const prior = state.full.reports.find((r) => r.id === report.source)
-      ?.scores[report.rerun]
-    const now = report.scores[report.rerun]
-    info.push(
-      report.rerun +
-        ' · ' +
-        (prior
-          ? prior.hits +
-            ' → ' +
-            now.hits +
-            ' points · ' +
-            (prior.truncated ?? '—') +
-            ' → ' +
-            now.truncated +
-            ' truncated'
-          : 'Model added'),
-    )
-  }
-  if (ref)
-    info.push(
-      'Changes in points versus the selected report.' +
-        (report.signature !== ref.signature
-          ? ' Different profiles or question banks.'
-          : ''),
-    )
-  $('provenance').hidden = !info.length
-  display($('provenance'), info.join(' '))
   const select = $('reportModel')
   select.replaceChildren(
     ...[...new Set([...scores.map(([k]) => k), ...state.engines])].map(
@@ -511,12 +519,14 @@ function showFullReport() {
           scores.length +
           ' models in this report? Other categories will be retained.',
       )
-    )
+    ) {
+      $('runDialog').close()
       refresh('/full', {
         report: report.id,
         category,
         budget: Number($('budget').value),
       })
+    }
   }
   const rerun = (limitedOnly) => {
     const model = select.value
@@ -537,13 +547,15 @@ function showFullReport() {
           '? A new report will be saved.' +
           advice,
       )
-    )
+    ) {
+      $('runDialog').close()
       refresh('/full', {
         report: report.id,
         model,
         limitedOnly,
         budget,
       })
+    }
   }
   $('rerunModel').onclick = () => rerun(false)
   $('retryLimited').onclick = () => rerun(true)
@@ -552,39 +564,26 @@ function showFullReport() {
   const header = table.createTHead().insertRow()
   const names = Object.keys(scores[0][1].breakdown)
   showPerformance(scores)
-  for (const name of [
-    'Model',
-    ...names,
-    'Retries',
-    'Truncated',
-    'Total',
-    'Score',
-  ])
+  for (const name of ['Model', ...names, 'Truncated', 'Total', 'Score'])
     header.append(node('th', name))
   const body = table.createTBody()
   for (const [name, score] of scores) {
     const row = body.insertRow()
-    const previous = ref?.scores[name]
-    const delta = (n, old) =>
-      old == null ? '' : ' (' + (n > old ? '+' : '') + (n - old) + ')'
-    row.append(node('th', name))
+    const heading = node('th')
+    heading.append(modelLabel(name))
+    row.append(heading)
     for (const suite of names) {
       const part = score.breakdown[suite]
       const cell = row.insertCell()
-      cell.textContent =
-        part.hits +
-        ' / ' +
-        part.total +
-        delta(part.hits, previous?.breakdown[suite]?.hits)
+      cell.textContent = part.hits + ' / ' + part.total
       if (part.unclear) cell.title = part.unclear + ' unclear'
     }
-    row.insertCell().textContent = score.retried ?? '—'
     row.insertCell().textContent =
       score.truncated == null
         ? '—'
-        : score.truncated + delta(score.truncated, previous?.truncated)
+        : score.truncated
     row.insertCell().textContent =
-      score.hits + ' / ' + score.total + delta(score.hits, previous?.hits)
+      score.hits + ' / ' + score.total
     row.insertCell().textContent =
       ((100 * score.hits) / score.total).toFixed(1) + '%'
   }
@@ -597,6 +596,14 @@ function fullPanel() {
   const { pending, reports } = state.full
   const active = state.busy && state.suite === 'Full'
   const button = $('fullRun')
+  const launch = $('configureRun')
+  if (state.busy || pending) $('runDialog').close()
+  launch.onclick = () => {
+    if (active || pending) return button.click()
+    chooseScope('all')
+    $('runDialog').showModal()
+  }
+
   const available = state.engines.filter((k) => !state.missing[k]?.length)
   const count = pending
     ? pending.total / pending.queue.length
@@ -627,7 +634,10 @@ function fullPanel() {
         : 'Run full benchmark',
   )
   button.disabled = active ? state.stop : state.busy || !models.length
+  launch.disabled = button.disabled
+  display(launch, active || pending ? button.textContent : '+ New run')
   button.onclick = () => {
+    $('runDialog').close()
     button.disabled = true
     refresh(active ? '/stop' : '/full', { budget: Number($('budget').value) })
   }
@@ -678,23 +688,10 @@ function fullPanel() {
   }
   display($('fullError'), state.suite === 'Full' ? state.error || '' : '')
   const latestId = reports[0]?.id
+  if (latestId !== reportId) $('runDialog').close()
   if (latestId !== reportId) {
     reportId = latestId
-    const history = $('fullHistory')
-    history.hidden = !reports.length
-    history.replaceChildren(
-      ...reports.map(
-        (r, i) =>
-          new Option(
-            (i === 0 ? 'Latest · ' : '') +
-              new Date(r.date).toLocaleString('en-GB'),
-            r.id,
-          ),
-      ),
-    )
-    history.value = latestId || ''
     setupArchives(reports)
-    history.onchange = showFullReport
     showFullReport()
   }
 }

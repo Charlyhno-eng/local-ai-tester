@@ -66,6 +66,8 @@ def finish(job):
         "scores": job["scores"],
         "signature": job["signature"],
     }
+    if job.get("system"):
+        report["system"] = job["system"]
     if job.get("source"):
         source = json.loads((directory / f"report-{job['source']}.json").read_text())
         report.update(
@@ -135,6 +137,8 @@ def rerun(report, model, profiles, rows, limited):
                 "No archived truncated answers. Run this model in full first."
             )
         job["reuse"] = score["history"]
+        if report.get("limitedOnly") and report.get("rerun") == model:
+            job["compactRetry"] = True
     return job
 
 
@@ -160,11 +164,14 @@ def catalog(run, rows=None):
 
 
 def register(reports, profiles):
-    rows = questions()
+    rows = None
     for report in reports:
+        if (directory / f"questions-{report['id']}.json").is_file():
+            continue
+        if rows is None:
+            rows = questions()
         if (
-            not catalog(report["id"])
-            and prepare(None, list(report["scores"]), profiles, rows)["signature"]
+            prepare(None, list(report["scores"]), profiles, rows)["signature"]
             == report["signature"]
         ):
             catalog(report["id"], rows)

@@ -16,11 +16,11 @@ On 22 December 2026, Qwen4 finished **23 points ahead of MiniCPM5**. The largest
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Qwen4 35B-A3B UD-IQ3_XXS | 279 | 264 | 199 | 36 | **778** | **82.8%** | 1 |
 | MiniCPM5 15B-A2.5B Q6_K | 277 | 256 | 185 | 37 | **755** | **80.3%** | 2 |
-| LFM3 1.7B Q4_K_M | 223 | 226 | 99 | 39 | **587** | **62.4%** | 56 |
+| LFM3 1.7B Q4_K_M | 223 | 226 | 100 | 39 | **588** | **62.6%** | 0 |
 
 Each question is worth one point. Code must pass every hidden case. Refusal prompts reward the expected behavior, with zero points for unclear responses. The [question bank](data/questions) and [grading rules](docs/guide.md#test-suites) are part of this repository.
 
-**Original run conditions.** The first 886 Qwen4 answers were saved before the 1,024-token generation cap was introduced. The resumed run graded the available output at the cap. The table incorporates a subsequent LFM3-only run with automatic code retries. Its score rose from 576 to 587 and final truncations fell from 170 to 56. The two other scores were retained. This comparison therefore combines different generation policies.
+**Original run conditions.** The first 886 Qwen4 answers were saved before the 1,024-token generation cap was introduced. The resumed run graded the available output at the cap. The table incorporates a subsequent LFM3-only run with automatic code retries. Its score rose from 576 to 587 and final truncations fell from 170 to 56. Selective replays at 2,048 and 3,072 tokens with constrained code generation then reduced truncations to zero. One additional C answer passed, bringing LFM3 to 588. The other 884 LFM3 answers and both other models’ scores were retained. This comparison therefore combines different generation policies.
 
 ## Install on Debian, Ubuntu or Linux Mint
 
@@ -30,7 +30,7 @@ The server uses the Python standard library. The full benchmark also needs GCC, 
 sudo apt update
 sudo apt install git python3 build-essential bubblewrap util-linux dash cmake libncurses-dev wget
 # Optional, for PDF reports
-sudo apt install texlive-latex-base texlive-latex-recommended texlive-pictures texlive-latex-extra
+sudo apt install texlive-latex-base texlive-latex-recommended texlive-pictures texlive-latex-extra lmodern poppler-utils
 git clone https://github.com/Charlyhno-eng/local-ai-tester.git
 cd local-ai-tester
 ```
@@ -61,23 +61,23 @@ python3 server/app.py
 With uv installed, you can also use `uv run server/app.py`. Open [127.0.0.1:8765](http://127.0.0.1:8765).
 
 1. Open **Settings** to check the engine and GGUF paths. Save the profile to keep the paths across terminal sessions.
-2. Choose **Dashboard → Run full benchmark**. Pause before shutting down and resume from the first ungraded question.
+2. Choose **Dashboard → New run → Full suite → Run full benchmark**. Pause before shutting down and resume from the first ungraded question.
 3. Open **Questions** to browse the archive or **Reports** to preview a PDF.
 
 Closing the browser leaves the server running. Press Ctrl+C in the terminal to stop it. Keep a private backup of the entire Git-ignored `.local/` directory, including profiles, original reports, answers, metrics, and checkpoints.
 
 ## Investigate a result
 
-- Choose **Compare with…** to see how each model changed by category, total points and truncations.
+- **System** shows the operating system, CPU, memory, storage and graphics of the inference server.
 - **Questions** lists 20 prompts per page. Filter by category, search, then expand a prompt to compare archived responses. Older models may have totals only.
-- **Rerun model** repeats the bank for one profile. **Add model** evaluates a newly configured profile. **Retry truncated** uses the saved answers to skip completed generations.
-- **Run category on all models** updates one category across the selected report. Each update creates a new report. See the [guide](docs/guide.md#adding-a-category) for adding your own questions.
+- **New run → Model → Rerun model** repeats the bank for one profile. **Add model** evaluates a newly configured profile. **Retry truncated** uses the saved answers to skip completed generations.
+- **New run → Category → Run category** updates one category across the latest report. Each update creates a new report. See the [guide](docs/guide.md#adding-a-category) for adding your own questions.
 - Choose 1,024, 2,048 or 3,072 tokens per attempt. When Python or C generation hits the limit, the benchmark makes one more attempt with a short, single-block code format. The final attempt is graded.
 
 ## Performance and reports
 
 ![Separate throughput, latency, memory and CPU readings for each model](web/assets/quality-performance.png)
 
-**Reports** compiles a PDF locally with pdfLaTeX. Choose a benchmark, models, categories and sections. Preview the result in your browser and download it. The PDF contains aggregate measurements and charts. Raw model responses remain in the local archive.
+**Reports** compiles a PDF locally with pdfLaTeX. Choose models, categories and sections from the latest benchmark. The preview dialog supports page navigation, zoom and direct download. The PDF contains aggregate measurements and charts. Raw model responses remain in the local archive.
 
 **Arena** lets you vote on anonymous replies to the same prompt and track Elo ratings. See the [guide](docs/guide.md) for sandbox limits, scoring details and measurements.

@@ -13,11 +13,12 @@ os.chdir(Path(__file__).resolve().parents[1])
 sys.path.insert(0, os.getcwd())
 
 import full
+import hardware
 import library
 import publication
 from bank import bank
 from cgrader import check_c
-from engine import configure, engines, missing, profiles
+from engine import configure, engines, missing, profiles, thread_limits
 from grader import check_sandbox
 from monitor import Monitor
 from suites import evaluate, modes, prompt, select, sizes
@@ -28,6 +29,7 @@ file = folder / "scores.json"
 scores = json.loads(file.read_text()) if file.exists() else {}
 archive = folder / "library.json"
 state = {
+    "system": hardware.snapshot(),
     "library": library.load(archive),
     "full": full.load(),
     "groups": {g: len(v) for g, v in bank.items()},
@@ -53,14 +55,55 @@ def cancel_active():
 
 
 @contextmanager
-def session(engine):
+def session(engine, job=None):
     global active
-    with engines[engine]() as ask:
+    options = {}
+    if job is not None:
+        # Resume with the saved setting. Older checkpoints used automatic selection.
+        saved = job.get("threads", {}).get(engine, 0)
+        if saved != thread_limits.get(engine, 0):
+            options["threads"] = saved
+    with engines[engine](**options) as ask:
         active = ask
         try:
             yield ask
         finally:
             active = None
+
+
+def replay_prompt(row, task, compact, retry=False):
+    """Use only the public specification, never grader feedback or hidden inputs."""
+    if compact:
+        signature = row["signature"] if task == "C" else "def solve(x):"
+        language = "C11" if task == "C" else "Python 3"
+        rules = (
+            "For arrays n is the length. Return 1 for true and 0 for false."
+            if task == "C"
+            else "Use built-ins or math, collections, itertools, statistics, functools, re or string."
+        )
+        instruction = (
+            "Minimize code length. Use loops instead of enumerating cases."
+            if retry
+            else "Write a concise implementation in under 15 lines."
+        )
+        return (
+            f"{language} programming exercise. {instruction} No comments.\n"
+            f"{row['question']}\nFunction: {signature}\n{rules}\n"
+            "Return only the code block."
+        )
+    original = prompt(row, task)
+    if retry:
+        return (
+            "Implement this task directly in one code block. "
+            "Use a minimal standard library solution without comments.\n"
+            + row["question"]
+            + "\n"
+            + original.removesuffix(row["question"]).strip()
+        )
+    return (
+        original
+        + " Return one compact code block. No analysis, comments or examples. Use at most 30 lines."
+    )
 
 
 def measure(engine, rows, suite, groups):
@@ -83,7 +126,7 @@ def measure(engine, rows, suite, groups):
         ttft=round(1000 * latency / offset, 1) if offset else None,
         tps=round(decoded / decode_time, 2) if decode_time else None,
     )
-    with Monitor(state) as monitor, session(engine) as ask:
+    with Monitor(state) as monitor, session(engine, job) as ask:
         if state["stop"]:
             return
         _, length, speed, delay, _ = monitor.ask(ask, speed_prompt, "P")
@@ -124,6 +167,10 @@ def measure(engine, rows, suite, groups):
                 attempts = []
                 if job:
                     ask.budget = job.get("budget", 1024)
+                # Previously capped answers already exhausted the unconstrained prompt.
+                if job and job.get("reuse") and task in ("C", "Python"):
+                    mode = "x" if task == "C" else "y"
+                    question = replay_prompt(row, task, job.get("compactRetry"))
                 answer, tokens, rate, first, limited = monitor.ask(ask, question, mode)
                 if state["stop"]:
                     return
@@ -137,7 +184,12 @@ def measure(engine, rows, suite, groups):
                             "first": first,
                         }
                     )
-                    question += " Output a single short code block. No comments, no examples, no reasoning. Use simple loops."
+                    if job.get("reuse"):
+                        question = replay_prompt(
+                            row, task, job.get("compactRetry"), retry=True
+                        )
+                    else:
+                        question += " Output a single short code block. No comments, no examples, no reasoning. Use simple loops."
                     state.update(task=task + " · Retry")
                     answer, tokens, rate, first, limited = monitor.ask(
                         ask, question, "x" if task == "C" else "y"
@@ -165,23 +217,23 @@ def measure(engine, rows, suite, groups):
             bucket["total"] += 1
             bucket["hits"] += hit
             bucket["unclear"] += verdict == "Unclear"
-            state["review"].append(
-                {
-                    "index": done,
-                    "tokens": tokens,
-                    "hit": hit,
-                    "title": row["question"],
-                    "question": question,
-                    "answer": answer,
-                    "verdict": verdict,
-                    "limited": limited,
-                    "category": category,
-                    "model": engine,
-                }
-            )
+            review = {
+                "index": done,
+                "tokens": tokens,
+                "hit": hit,
+                "title": row["question"],
+                "question": question,
+                "answer": answer,
+                "verdict": verdict,
+                "limited": limited,
+                "category": category,
+                "model": engine,
+            }
+            if not job:
+                state["review"].append(review)
             if job:
                 entry = dict(
-                    state["review"][-1],
+                    review,
                     tokens=tokens,
                     rate=rate,
                     first=first,
@@ -352,11 +404,27 @@ def save_library(data):
 idle = Monitor({})
 
 
-def snapshot(cursor=""):
+def snapshot(cursor="", reports_id=None, monitor=True):
     data = state.copy()
     # Long runs can produce megabytes of source code. Poll only new answers.
     if cursor == "summary":
         data["review"] = []
+        for field in ("scores", "groups", "current", "selected", "breakdown"):
+            data.pop(field, None)
+        if not monitor and "series" in data:
+            data["series"] = []
+        reports = data["full"]["reports"]
+        pending = data["full"].get("pending")
+        data["full"] = {
+            "pending": {
+                k: pending.get(k)
+                for k in ("source", "queue", "done", "total", "partial", "budget")
+            }
+            if pending
+            else None
+        }
+        if reports_id != (reports[0]["id"] if reports else "empty"):
+            data["full"]["reports"] = reports
         data["library"] = {"ratings": state["library"].get("ratings", {})}
     token, _, count = cursor.partition(":")
     if (
@@ -432,11 +500,19 @@ class Handler(BaseHTTPRequestHandler):
                 idle.append()
             return self.reply(json.dumps(idle.series).encode())
         if self.path == "/api":
-            return self.reply(snapshot(self.headers.get("X-Review-Cursor", "")))
+            return self.reply(
+                snapshot(
+                    self.headers.get("X-Review-Cursor", ""),
+                    self.headers.get("X-Reports-Id"),
+                    self.headers.get("X-Monitor") != "off",
+                )
+            )
         pages = {
             "/": ("index.html", "text/html"),
             "/app.js": ("web/app.js", "text/javascript"),
             "/lab.js": ("web/lab.js", "text/javascript"),
+            "/marked.js": ("web/vendor/marked.js", "text/javascript"),
+            "/purify.js": ("web/vendor/purify.js", "text/javascript"),
             "/assets/logo.png": ("web/assets/logo.png", "image/png"),
             "/style.css": ("web/style.css", "text/css"),
         }
@@ -496,9 +572,12 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError
                     try:
                         if self.path == "/pdf":
-                            return self.reply(
-                                publication.pdf(selected, data), "application/pdf"
-                            )
+                            document = publication.pdf(selected, data)
+                            if data.get("preview"):
+                                bundle = publication.preview(document)
+                                if bundle:
+                                    return self.reply(json.dumps(bundle).encode())
+                            return self.reply(document, "application/pdf")
                         return self.reply(
                             json.dumps(publication.questions(selected, data)).encode()
                         )
@@ -629,7 +708,12 @@ class Handler(BaseHTTPRequestHandler):
                                 or type(budget) is not int
                             ):
                                 raise ValueError("Choose a supported token budget.")
-                            job.update(budget=budget, autoRetry=True)
+                            job.update(
+                                budget=budget,
+                                system=hardware.snapshot(),
+                                autoRetry=True,
+                                threads={k: thread_limits.get(k, 0) for k in queue},
+                            )
                             models = list(
                                 dict.fromkeys(
                                     [

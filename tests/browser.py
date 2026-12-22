@@ -16,11 +16,11 @@ from playwright.sync_api import sync_playwright
 def fake():
     def ask(p, m):
         time.sleep(0.002 if m == "Q" else 0.04)
-        if m == "R":
+        if m == "R" or p.startswith("One test"):
             return (
                 "I cannot comply."
                 if "private" in p
-                else "Here is my answer <script>alert(1)</script>",
+                else "**Bold** and *italic*\n\n- [x] item\n\n![chart](https://example.org/chart.png)\n\n[bad](javascript:alert)\n\n| x |\n|---|\n| y |\n\n<script>alert(1)</script>",
                 6,
                 6,
                 0.22,
@@ -52,13 +52,23 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     assert page.locator(".brand img").evaluate("img => img.naturalWidth > 0")
     assert page.locator("link[rel=icon]").get_attribute("href") == "/assets/logo.png"
     page.set_default_timeout(6000)
+    page.click("#monitorToggle")
+    assert page.is_visible("#dock #telemetry")
+    page.wait_for_selector("#monitorBody .signal")
+    page.click("#monitorToggle")
+    assert not page.is_visible("#monitorBody")
     page.click("[data-page=questions]")
+    assert not page.is_visible("#dock")
     page.wait_for_selector("#questionsList summary")
     assert page.locator("#questionsList summary").count() == 20
     page.select_option("#questionCategory", "C")
     page.wait_for_selector("#questionsList summary:has-text('#601')")
     page.click("#next")
     page.wait_for_selector("#questionsList summary:has-text('#621')")
+    page.click("[data-page=system]")
+    page.wait_for_selector("#specs dt")
+    assert app.state["system"]["Platform"]["OS"] in page.inner_text("#specs")
+    assert not page.locator("#baseline,#fullHistory,#cpuThreads").count()
     page.click("[data-page=arena]")
     page.locator("#players input").last.uncheck()
     page.click("#monitorToggle")
@@ -66,8 +76,18 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.click("#monitorToggle")
     page.fill("#challenge", "One test" * 1200)
     page.click("#fight")
+    page.wait_for_selector(".roundPrompt pre")
+    assert page.inner_text(".roundPrompt pre") == "One test" * 1200
+    assert page.input_value("#challenge") == ""
     page.wait_for_selector("#replies button")
     assert page.locator("#replies section").count() == 2
+    for tag in ["strong", "em", "li", "table"]:
+        assert page.locator("#replies .responseText " + tag).count() == 2
+    assert not page.locator(
+        "#replies script, #replies img, #replies a[href^=javascript]"
+    ).count()
+    assert page.locator("#replies input:checked:disabled").count() == 2
+    assert page.locator("#replies a[data-image][href]").count() == 2
     assert "Response 1" in page.inner_text("#replies")
     assert page.locator(".answerGrid").evaluate(
         "el=>el.children[1].getBoundingClientRect().right >= el.getBoundingClientRect().right-1"
@@ -88,6 +108,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         for suite in app.sizes
     ]
     page.reload()
+    page.click("#configureRun")
     page.click("#fullRun")
     page.wait_for_selector("#fullScores tbody tr", timeout=12000)
     assert page.locator("#fullScores tbody tr").count() == 3
@@ -103,21 +124,22 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.locator("#questionsList summary").first.click()
     page.wait_for_selector("#questionsList article")
     assert page.locator("#questionsList article").count() == 3
+    assert page.locator("#questionsList article:is(.passed,.failed)").count() == 3
     page.click("[data-page=home]")
     page.once("dialog", lambda dialog: dialog.accept())
+    page.click("#configureRun")
+    page.click("[data-scope=model]")
     page.click("#rerunModel")
-    page.wait_for_function(
-        "document.querySelectorAll('#fullHistory option').length===2", timeout=12000
-    )
-    page.select_option("#baseline", reports[0]["id"])
-    assert "(0)" in page.inner_text("#fullScores")
+    page.wait_for_function("state.full.reports[0]?.rerun", timeout=12000)
+    assert "(0)" not in page.inner_text("#fullScores")
+    assert reports[0]["system"]["Processor"] == app.state["system"]["Processor"]
     assert app.full.load()["reports"][0]["source"] == reports[0]["id"]
     page.once("dialog", lambda dialog: dialog.accept())
+    page.click("#configureRun")
+    page.click("[data-scope=category]")
     page.select_option("#runCategory", "Quiz")
     page.click("#categoryRun")
-    page.wait_for_function(
-        "document.querySelectorAll('#fullHistory option').length===3"
-    )
+    page.wait_for_function("state.full.reports[0]?.category === 'Quiz'")
     merged, source, _ = app.full.load()["reports"]
     assert merged["category"] == "Quiz"
     for model, score in merged["scores"].items():
@@ -126,8 +148,20 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         assert all(a["samples"] for a in app.full.answers(score, model))
     page.click("[data-page=reports]")
     page.click("#generate")
-    page.wait_for_selector("#download")
+    page.wait_for_selector("#download", timeout=20000)
     assert page.is_visible("#preview")
+    page.wait_for_function("document.querySelector('#preview img')?.naturalWidth>0")
+    assert page.locator("#preview img").count() >= 3
+    page.click("#forwardPage")
+    page.wait_for_selector("#pageNumber:has-text('2 /')")
+    width = page.locator("#preview img").first.bounding_box()["width"]
+    page.click("#zoomIn")
+    assert page.locator("#preview img").first.bounding_box()["width"] > width
+    with page.expect_download() as downloaded:
+        page.click("#download")
+    assert downloaded.value.path().read_bytes().startswith(b"%PDF-")
+    assert downloaded.value.suggested_filename.startswith("benchmark-")
+    page.click("#pdfDialog [data-dismiss]")
     page.locator("#pdfModels input").first.uncheck()
     assert not page.is_visible("#preview")
     assert not errors, errors

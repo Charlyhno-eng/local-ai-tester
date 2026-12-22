@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -50,6 +51,7 @@ class Lab(unittest.TestCase):
             TemporaryDirectory() as d,
             patch.object(engine, "settings", Path(d) / "settings.json"),
             patch.object(engine, "profiles", {}),
+            patch.object(engine, "thread_limits", {}),
             patch.object(engine, "engines", {}),
         ):
             root = Path(d)
@@ -67,6 +69,19 @@ class Lab(unittest.TestCase):
             engine.configure(data)
             self.assertIn("Example", engine.engines)
             self.assertTrue(engine.settings.is_file())
+            baseline = engine.profiles.copy()
+            data["old"] = "Example"
+            for value in [-1, True, 1.5, "2", engine.max_threads + 1]:
+                with self.assertRaises(ValueError):
+                    engine.configure(dict(data, threads=value))
+            engine.configure(dict(data, threads=1))
+            self.assertEqual(engine.profiles, baseline)
+            self.assertEqual(engine.engines["Example"].keywords["threads"], 1)
+            self.assertEqual(
+                json.loads(engine.settings.read_text())["Example"]["threads"], 1
+            )
+            engine.configure(dict(data, threads=0))
+            self.assertEqual(engine.thread_limits["Example"], 0)
 
     def test_monitor(self):
         with Monitor({}) as monitor:

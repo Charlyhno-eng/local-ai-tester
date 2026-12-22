@@ -17,8 +17,38 @@ static void progress(MiniStats stats) {
 }
 static void discard(const char *s, size_t n, MiniStats stats, void *unused) { progress(stats); }
 
+// Only watch constrained code retries. A looping response stays incomplete.
+typedef struct {
+    atomic_bool *cancel;
+    char tail[384];
+    size_t used;
+} LoopGuard;
+
+static void observe(LoopGuard *guard, const char *s, size_t n) {
+    const size_t width = sizeof guard->tail;
+    if (n > width) {
+        s += n - width;
+        n = width;
+    }
+    if (guard->used + n > width) {
+        memmove(guard->tail, guard->tail + guard->used + n - width, width - n);
+        guard->used = width - n;
+    }
+    memcpy(guard->tail + guard->used, s, n);
+    guard->used += n;
+    if (guard->used < width) return;
+    // At least twelve consecutive identical byte sequences.
+    for (size_t period = 1; period <= width / 12; period++) {
+        if (!memcmp(guard->tail, guard->tail + period, width - period)) {
+            atomic_store(guard->cancel, true);
+            return;
+        }
+    }
+}
+
 // Encode arbitrary multiline answers without colliding with the frame delimiters.
-static void emit(const char *s, size_t n, MiniStats stats, void *unused) {
+static void emit(const char *s, size_t n, MiniStats stats, void *data) {
+    if (data) observe(data, s, n);
     progress(stats);
     static const char digits[] = "0123456789abcdef";
     for (size_t i = 0; i < n; ++i) {
@@ -29,12 +59,12 @@ static void emit(const char *s, size_t n, MiniStats stats, void *unused) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) return 1;
+    if (argc != 3 && argc != 4) return 1;
     void *lib = dlopen(argv[1], RTLD_NOW);
     api = lib ? dlsym(lib, "mini_engine_api_v4") : NULL;
     if (!api) { fprintf(stderr, "%s\n", dlerror()); return 1; }
     atomic_bool cancel = false;
-    MiniOptions opts = {.model_path=argv[2], .context=4096, .max_tokens=INT_MAX,
+    MiniOptions opts = {.model_path=argv[2], .threads=argc == 4 ? atoi(argv[3]) : 0, .context=4096, .max_tokens=INT_MAX,
                         .seed=42, .quiet_backend=true};
     const char *error;
     engine = api->base.open(&opts, &cancel, &error);
@@ -55,7 +85,16 @@ int main(int argc, char **argv) {
         // A single code block, without trailing commentary. No solution
         // logic or reference values enter the grammar.
         if (mode == 'x')
-            grammar = "root ::= \"```c\\n\" [^`]* \"```\"";
+            grammar = "root ::= \"```c\\n\" include* \"int solve(\" [^()\\n]+ \")\" [ \\t\\n]* block [ \\t\\n]* \"```\"\n"
+                      "include ::= \"#include\" [ ]* \"<\" (\"assert.h\" | \"complex.h\" | \"ctype.h\" | \"errno.h\" |"
+                      " \"fenv.h\" | \"float.h\" | \"inttypes.h\" | \"iso646.h\" |"
+                      " \"limits.h\" | \"locale.h\" | \"math.h\" | \"setjmp.h\" |"
+                      " \"signal.h\" | \"stdalign.h\" | \"stdarg.h\" | \"stdatomic.h\" |"
+                      " \"stdbool.h\" | \"stddef.h\" | \"stdint.h\" | \"stdio.h\" |"
+                      " \"stdlib.h\" | \"stdnoreturn.h\" | \"string.h\" | \"tgmath.h\" |"
+                      " \"threads.h\" | \"time.h\" | \"uchar.h\" | \"wchar.h\" |"
+                      " \"wctype.h\") \">\" [ \\t\\n]+\n"
+                      "block ::= \"{\" ([^`{}/] | \"/\" [^/*`{}] | block)* \"}\"";
         if (mode == 'y')
             grammar = "root ::= \"```python\\ndef solve(x):\" [^`#]* \"```\"";
         full = full || mode == 'x' || mode == 'y';
@@ -68,8 +107,11 @@ int main(int argc, char **argv) {
             limit = (int)budget;
             question = end + 1;
         }
+        atomic_store(&cancel, false);
+        LoopGuard guard = {.cancel = &cancel};
         MiniResult r = api->generate_grammar(engine, question, grammar, limit, false,
-                                             &cancel, mode == 'P' ? discard : emit, NULL);
+                                             &cancel, mode == 'P' ? discard : emit,
+                                             (mode == 'x' || mode == 'y') ? &guard : NULL);
         // V4 cannot resize a running context. Replay only this prompt from scratch.
         if ((r.error && !strcmp(r.error, "The question is too long for this context.")) ||
             (!r.error && r.status == MINI_LIMIT && !limit)) {
@@ -90,7 +132,7 @@ int main(int argc, char **argv) {
         }
         if (r.error) { fprintf(stderr, "%s\n", r.error); return 1; }
         printf("\t%d\t%.9f\t%.9f\t%d\n", r.stats.tokens, r.stats.tokens_per_second,
-               r.stats.first_seconds, r.status == MINI_LIMIT);
+               r.stats.first_seconds, r.status == MINI_LIMIT || atomic_load(&cancel));
         fflush(stdout);
     }
     api->base.close(engine);
