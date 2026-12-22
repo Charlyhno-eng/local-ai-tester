@@ -2,27 +2,11 @@ import random
 from pathlib import Path
 
 bank = {}
-for line in Path("data/questions.txt").read_text().splitlines():
-    if line.startswith("#"):
-        group = bank[line[1:]] = []
+for line in Path("data/questions/quiz.txt").read_text().splitlines():
+    if line.startswith("#") and "|" not in line:
+        group = bank.setdefault(line[1:], [])
     else:
         group.append(line.split("|"))
-
-bank["Mathematics"] = []
-bank["Logic"] = []
-for i in range(50):
-    a, b = 13 + i, 3 + i % 9
-    op, n = [("+", a + b), ("×", a * b), ("-", a - b)][i % 3]
-    bank["Mathematics"].append(
-        [f"What is {a} {op} {b}?", *map(str, [n, n + 1, n - 2, n + b])]
-    )
-    n = a + 3 * b
-    bank["Logic"].append(
-        [
-            f"Continue the arithmetic sequence: {a}, {a + b}, {a + 2 * b}, ...",
-            *map(str, [n, n + 2, n - 1, n + b]),
-        ]
-    )
 
 
 def sample(groups, count):

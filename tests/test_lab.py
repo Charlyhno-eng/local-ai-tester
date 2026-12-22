@@ -26,6 +26,25 @@ class Lab(unittest.TestCase):
             )[0]
         )
 
+    def test_standard_library(self):
+        from grader import grade
+
+        from data.questions import tasks
+
+        case = next(t for t in exercises if "C copy including" in t["question"])
+        self.assertTrue(
+            grade_c(
+                case,
+                "#include <string.h>\nint solve(const char *x) { return strlen(x)+1; }",
+            )[0]
+        )
+        case = next(
+            t for t in tasks if "greatest common divisor of a and b" in t["question"]
+        )
+        self.assertTrue(
+            grade(case, "from math import gcd\ndef solve(x): return gcd(*x)")[0]
+        )
+
     def test_settings(self):
         with (
             TemporaryDirectory() as d,

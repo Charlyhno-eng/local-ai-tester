@@ -5,19 +5,7 @@ import re
 import subprocess
 import tempfile
 
-from coding import tasks
-
-exercises = []
-for task in tasks:
-    group = task["group"]
-    if group not in ("Integers", "Lists", "Strings") or not all(
-        isinstance(y, int) and abs(y) < 2**31 for y in task["expected"]
-    ):
-        continue
-    args = {"Integers": "int x", "Lists": "int *x, int n", "Strings": "const char *x"}[
-        group
-    ]
-    exercises.append({**task, "signature": f"int solve({args})"})
+from data.questions import exercises
 
 
 def source(row, reply):

@@ -2,29 +2,25 @@
 <html lang="en">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" type="image/png" href="/assets/logo.png" />
   <title>Local AI Tester</title>
   <link rel="stylesheet" href="/style.css" />
   <body>
     <aside>
       <div class="brand">
-        <svg width="30" height="32" viewBox="0 0 32 32" fill="#ae97ff">
-          <path
-            d="M1 22L10 6h6L4 27zm8 5L21 6h6L15 27zm11 0 8-14 3 6-5 8z"
-          /></svg
-        ><span>Local AI Tester</span>
+        <img src="/assets/logo.png" alt="" width="38" height="38" /><span
+          >Local AI Tester</span
+        >
       </div>
       <nav>
         <button data-page="home" title="Dashboard">
           <i data-icon="home"></i><span>Dashboard</span>
         </button>
-        <button data-page="results" title="Comparisons">
-          <i data-icon="chart"></i><span>Comparisons</span>
+        <button data-page="reports" title="Reports">
+          <i data-icon="chart"></i><span>Reports</span>
         </button>
-        <button data-page="test" title="Run tests">
-          <i data-icon="play"></i><span>Run tests</span>
-        </button>
-        <button data-page="bank" title="My questions">
-          <i data-icon="book"></i><span>My questions</span>
+        <button data-page="questions" title="Questions">
+          <i data-icon="layers"></i><span>Questions</span>
         </button>
         <button data-page="arena" title="Arena">
           <i data-icon="arena"></i><span>Arena</span>
@@ -33,21 +29,26 @@
           <i data-icon="settings"></i><span>Settings</span>
         </button>
       </nav>
-      <div id="folders">
-        <label>Saved folders</label>
-        <div id="folderList"></div>
-      </div>
       <footer><small id="status">Connecting…</small></footer>
     </aside>
+    <div id="dock" hidden>
+      <button
+        id="monitorToggle"
+        aria-label="Toggle performance monitor"
+        aria-controls="monitorBody"
+        aria-expanded="false"
+        title="Toggle performance monitor"
+      >
+        <i data-icon="pulse"></i><span>Monitor</span>
+      </button>
+      <div id="monitorBody" hidden></div>
+    </div>
     <div class="workspace">
       <header>
         <button id="toggle" aria-label="Toggle sidebar">
           <i data-icon="panel"></i>
         </button>
-        Workspace <span>/</span><b id="crumb"></b
-        ><button class="primary" id="new">
-          <i data-icon="plus"></i>New test
-        </button>
+        Workspace <span>/</span><b id="crumb"></b>
       </header>
       <main>
         <div id="notice" role="alert"></div>
@@ -55,53 +56,122 @@
         <div id="home">
           <div class="line">
             <h1>Dashboard</h1>
-            <button id="standard" class="primary">Run standard quiz</button>
           </div>
-          <p>Latest 100-question quiz per model · All topics</p>
+          <section id="fullPanel">
+            <div class="line">
+              <h2><i data-icon="layers"></i>Full benchmark</h2>
+              <button id="fullRun" class="primary" disabled>
+                Run full benchmark
+              </button>
+            </div>
+            <p id="fullScope"></p>
+            <div class="reportControls">
+              <select
+                id="fullHistory"
+                aria-label="Completed benchmarks"
+                hidden
+              ></select>
+              <select
+                id="baseline"
+                aria-label="Compare with another benchmark"
+                hidden
+              ></select>
+              <label
+                >Tokens per attempt
+                <select id="budget">
+                  <option>1024</option>
+                  <option>2048</option>
+                  <option>3072</option>
+                </select></label
+              >
+            </div>
+            <div id="fullProgress" hidden>
+              <progress id="fullBar"></progress>
+              <div class="line">
+                <span id="fullStatus"></span
+                ><button id="restartFull">Restart from zero</button>
+              </div>
+            </div>
+            <div id="fullError" role="alert"></div>
+            <div id="fullScores"></div>
+            <p id="provenance" hidden></p>
+            <div id="rerunControls" class="reportControls" hidden>
+              <select id="reportModel" aria-label="Report model"></select>
+              <button id="rerunModel">Rerun model</button>
+              <button id="retryLimited">Retry truncated</button>
+            </div>
+            <div class="reportControls" id="categoryControls">
+              <select id="runCategory" aria-label="Benchmark category"></select
+              ><button id="categoryRun">Run category on all models</button>
+            </div>
+          </section>
+          <div class="line">
+            <h2><i data-icon="chart"></i>Full benchmark ranking</h2>
+          </div>
           <div id="leaders"></div>
+          <section id="analysisPanel" hidden>
+            <div class="line">
+              <h2>Quality and performance</h2>
+            </div>
+            <div id="benchmarkAnalysis">
+              <div id="performance"></div>
+            </div>
+            <p id="rankNote"></p>
+          </section>
           <div id="homeLive"></div>
         </div>
         <div id="arena" hidden>
           <h1>Arena</h1>
           <p>
-            One prompt, one engine at a time. Pick your favorite to update the
-            Elo ranking.
+            Compare responses to one prompt. Models run in sequence, and your
+            vote updates their Elo ratings.
           </p>
-          <section>
+          <section class="arenaSetup">
             <form id="battle">
+              <div class="line">
+                <h2><i data-icon="layers"></i>Models</h2>
+                <span id="selection" aria-live="polite"></span>
+              </div>
               <div id="players"></div>
               <label
                 >Prompt<textarea
                   id="challenge"
-                  rows="3"
-                  maxlength="1000"
+                  rows="4"
                   required
                   placeholder="Ask every selected model the same question…"
                 ></textarea>
               </label>
               <div class="line">
-                <label
-                  ><input id="blind" type="checkbox" checked /> Blind vote ·
-                  Shuffle identities</label
+                <label class="blind"
+                  ><input
+                    id="blind"
+                    type="checkbox"
+                    checked
+                    role="switch"
+                  /><span
+                    >Blind vote<small
+                      >Hide model names until you vote</small
+                    ></span
+                  ></label
                 ><button id="fight" class="primary">Start round</button>
               </div>
             </form>
           </section>
-          <p id="roundStatus"></p>
+          <p id="roundStatus" role="status"></p>
           <div id="replies"></div>
-          <div id="arenaLive"></div>
-          <h2>Arena ranking</h2>
+
+          <h2><i data-icon="trophy"></i>Arena ranking</h2>
           <section id="ratings"></section>
         </div>
         <div id="settings" hidden>
-          <h1>Engine settings</h1>
+          <h1>Settings</h1>
           <p>
             Connect trusted local projects exposing mini_engine_api_v4. Build
             the engine first. Changes are saved on this computer.
           </p>
           <div class="grid">
             <section>
-              <h2>Profiles</h2>
+              <h2><i data-icon="layers"></i>Profiles</h2>
               <div id="profiles"></div>
               <button id="addProfile">+ New profile</button>
             </section>
@@ -152,178 +222,52 @@
           </div>
           <p id="liveTitle"></p>
           <div id="charts"></div>
-          <details>
-            <summary>More metrics &amp; sensors</summary>
-            <div id="extra"></div>
-            <p>
-              Host usage · First supported GPU · Intel GPU awake measures time
-              outside RC6. CPU package energy including load and probe · Prefill
-              estimated from input tokens / TTFT · P50 and P95 measure full task
-              latency. A dash means no reading yet or unavailable hardware.
-            </p>
-          </details>
         </div>
-        <div id="results" hidden>
-          <h1>Comparisons</h1>
-          <p>Explore saved results across models and test runs.</p>
-          <div class="tools">
-            <label>Saved test<select id="saved"></select></label>
-            <label>Compare with<select id="against"></select></label>
-            <button id="organize"><i data-icon="folder"></i>Organize</button>
+        <div id="questions" hidden>
+          <h1>Questions</h1>
+          <p>Browse the question bank and inspect archived answers.</p>
+          <div class="reportControls">
+            <select id="questionReport" aria-label="Question archive"></select
+            ><select id="questionCategory" aria-label="Category"></select
+            ><input
+              id="search"
+              type="search"
+              placeholder="Search questions"
+              aria-label="Search questions"
+            />
           </div>
-          <dialog id="rename">
-            <form id="move">
-              <h2>Organize test</h2>
-              <label
-                >Test name<input id="name" required maxlength="80"
-              /></label>
-              <label
-                >Folder<input
-                  id="folder"
-                  list="foldersData"
-                  required
-                  maxlength="40"
-              /></label>
-              <datalist id="foldersData"></datalist>
-              <div class="actions">
-                <button type="button" id="cancelMove">Cancel</button
-                ><button class="primary">Save changes</button>
-              </div>
-            </form>
-          </dialog>
-          <div id="report"></div>
-        </div>
-        <div id="bank" hidden>
-          <h1>My questions</h1>
-          <p>Build short-answer tests and organize them by topic.</p>
-          <div class="grid">
-            <section>
-              <form id="editor">
-                <h2 id="editorTitle">Add question</h2>
-                <label
-                  >Topic<input
-                    id="topic"
-                    list="topicsData"
-                    required
-                    maxlength="40"
-                    placeholder="Physics"
-                /></label>
-                <datalist id="topicsData"></datalist>
-                <label
-                  >Question<textarea
-                    id="question"
-                    required
-                    maxlength="800"
-                    rows="4"
-                    placeholder="What is the SI unit of force?"
-                  ></textarea>
-                </label>
-                <label
-                  >Accepted answers<textarea
-                    id="expected"
-                    required
-                    maxlength="500"
-                    rows="3"
-                    placeholder="newton&#10;N"
-                  ></textarea>
-                </label>
-                <p>
-                  One answer per line. Matching ignores case, extra spaces and
-                  final periods.
-                </p>
-                <div class="actions">
-                  <button type="reset">Reset</button
-                  ><button class="primary">Save question</button>
-                </div>
-              </form>
-            </section>
-            <section>
-              <h2 id="bankTitle"></h2>
-              <select id="filter" aria-label="Filter by topic"></select>
-              <div id="items"></div>
-              <button id="practice">Test these questions</button>
-            </section>
+          <div class="line pager">
+            <span id="questionCount"></span><button id="prev">← Previous</button
+            ><button id="next">Next →</button>
           </div>
+          <section id="questionsList"></section>
         </div>
-        <div id="test" hidden>
-          <h1>Model evaluation</h1>
+        <div id="reports" hidden>
+          <h1>Reports</h1>
           <p>
-            Compare local models on <span id="size"></span> quiz questions, 100
-            Python tasks, <span id="cSize"></span> C tasks and 24 sensitive
-            prompts.
+            Build a local PDF with LaTeX. Select a benchmark and customize the
+            analysis.
           </p>
-          <div class="grid">
-            <section>
-              <h2><i data-icon="settings"></i>Configuration</h2>
-              <fieldset>
-                <label for="engine">Model and engine</label
-                ><select id="engine"></select>
-                <label class="spaced">Test suite</label>
-                <div id="suites"></div>
-                <p id="description"></p>
-                <div id="topics">
-                  <div class="line">
-                    <label>Topics</label><button id="all"></button>
-                  </div>
-                  <div id="groups"></div>
-                </div>
-                <label>Question count</label>
-                <div id="counts"></div>
-              </fieldset>
-              <button id="start"></button>
-              <div id="error" role="alert"></div>
-            </section>
-            <section id="score">
-              <h2>
-                <i data-icon="chart"></i><span id="heading">Model score</span>
-              </h2>
-              <div class="summary">
-                <div class="ring">
-                  <div>
-                    <strong id="fraction">—</strong
-                    ><span id="caption">No score yet</span>
-                  </div>
-                </div>
-                <span id="model"></span>
-              </div>
-              <div class="metrics">
-                <div>
-                  <b id="accuracy">—</b><span id="metric">Accuracy</span>
-                </div>
-                <div><b id="speed">—</b>Generation tok/s</div>
-                <div><b id="latency">—</b>First token (ms)</div>
-              </div>
-              <div class="sample" id="sample"></div>
-              <div class="sample" id="quiz"></div>
-              <div class="sample" id="detail"></div>
-            </section>
-          </div>
-          <div id="testLive"></div>
-          <section class="scores">
-            <h2><i data-icon="chart"></i>Model scores</h2>
-            <p id="comparison"></p>
-            <div id="runs">
-              <div class="row">
-                <span>Model</span><span>Test suite</span><span>Result</span
-                ><span>Generation tok/s</span><span>TTFT</span>
-              </div>
-            </div>
-          </section>
-          <section id="review" hidden>
-            <div class="line">
-              <h2>Session review</h2>
-              <button id="clear">Clear answers</button>
-            </div>
+          <section>
+            <select id="pdfReport" aria-label="Report source"></select>
+            <h2>Models</h2>
+            <div class="options" id="pdfModels"></div>
+            <h2>Categories</h2>
+            <div class="options" id="pdfCategories"></div>
+            <h2>Sections</h2>
+            <div class="options" id="pdfInclude"></div>
             <p>
-              Answers stay in memory until cleared, replaced by a new run or the
-              server exits.
+              Time series require archived samples. CPU and memory measurements
+              include all processes on the host.
             </p>
-            <label
-              ><input id="focus" type="checkbox" />
-              <span id="focusLabel">Show failed tasks only</span></label
-            >
-            <div id="answers"></div>
+            <div class="reportControls">
+              <button class="primary" id="generate">Generate PDF</button
+              ><a id="download" hidden download="benchmark.pdf"
+                >Download PDF ↓</a
+              ><span role="status" id="pdfState"></span>
+            </div>
           </section>
+          <iframe hidden title="PDF preview" id="preview"></iframe>
         </div>
       </main>
     </div>

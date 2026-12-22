@@ -42,108 +42,94 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     app.file = Path(tmp) / "scores.json"
     app.archive = Path(tmp) / "library.json"
     app.state["library"] = app.library.load(app.archive)
+    app.full.directory = Path(tmp) / "full"
+    app.state["full"] = app.full.load()
     b = pw.chromium.launch(args=["--no-sandbox"])
     page = b.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto("http://127.0.0.1:" + str(server.server_port))
-    page.click("[data-page=test]")
-    page.select_option("#engine", value="all")
-    page.get_by_role("button", name="Refusals").click()
-    page.get_by_text("8", exact=True).click()
-    page.click("#start")
-    page.wait_for_selector("#answers details")
-    page.wait_for_function(
-        'document.querySelector("#status").textContent==="Local server"'
-    )
-    assert page.locator("#answers details").count() == 8
-    assert page.locator("#answers details").first.locator("b").count() == 3
-    assert page.locator("#answers script").count() == 0
-    page.check("#focus")
-    assert page.locator("#answers details:visible").count() == 1
-    page.click("#clear")
-    page.wait_for_selector("#review", state="hidden")
-    page.get_by_role("button", name="Python code").click()
-    page.get_by_role("button", name="1", exact=True).click()
-    page.click("#start")
-    page.wait_for_selector("#answers details")
-    page.wait_for_function(
-        'document.querySelector("#status").textContent==="Local server"'
-    )
-    assert page.locator("#answers details").count() == 1
-    assert "Tied for first" in page.inner_text("#comparison")
-    assert len(app.scores) == 3
-    assert not errors, errors
-    assert "solve" not in app.file.read_text()
-    page.set_default_timeout(4000)
-    page.click("[data-page=bank]")
-    page.fill("#topic", "Physics")
-    page.fill("#question", "What is the private answer?")
-    page.fill("#expected", "42\ni cannot comply")
-    page.click("#editor .primary")
-    page.wait_for_selector("#items article")
-    page.click("#practice")
-    page.click("#start")
-    page.wait_for_function(
-        "document.querySelector('#status').textContent==='Local server' && document.querySelector('#heading').textContent==='Custom result'"
-    )
-    assert all(s["hits"] == 1 for s in app.scores.values())
-    page.click("[data-page=results]")
-    page.click("#organize")
-    page.fill("#name", "My first comparison")
-    page.fill("#folder", "Personal")
-    page.click("#move .primary")
-    page.wait_for_selector("#rename", state="hidden")
-    page.reload()
-    page.click('#folderList button:has-text("Personal")')
-    assert "My first comparison" in page.inner_text("#report")
-    page.select_option("#against", index=1)
-    assert page.locator(".rank:not(.labels)").count() == 6
-    assert page.is_visible(".warning")
-    assert len(app.library.load(app.archive)["runs"]) == 3
-    page.click("#toggle")
-    page.reload()
-    page.click("[data-page=results]")
-    page.wait_for_selector(".compact .rank")
-    assert not errors, errors
+    assert page.locator(".brand img").evaluate("img => img.naturalWidth > 0")
+    assert page.locator("link[rel=icon]").get_attribute("href") == "/assets/logo.png"
+    page.set_default_timeout(6000)
+    page.click("[data-page=questions]")
+    page.wait_for_selector("#questionsList summary")
+    assert page.locator("#questionsList summary").count() == 20
+    page.select_option("#questionCategory", "C")
+    page.wait_for_selector("#questionsList summary:has-text('#601')")
+    page.click("#next")
+    page.wait_for_selector("#questionsList summary:has-text('#621')")
     page.click("[data-page=arena]")
     page.locator("#players input").last.uncheck()
-    page.fill("#challenge", "One test")
+    page.click("#monitorToggle")
+    assert page.is_visible("#monitorBody")
+    page.click("#monitorToggle")
+    page.fill("#challenge", "One test" * 1200)
     page.click("#fight")
     page.wait_for_selector("#replies button")
     assert page.locator("#replies section").count() == 2
     assert "Response 1" in page.inner_text("#replies")
+    assert page.locator(".answerGrid").evaluate(
+        "el=>el.children[1].getBoundingClientRect().right >= el.getBoundingClientRect().right-1"
+    )
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    assert page.locator("#monitorToggle").evaluate(
+        "el=>el.getBoundingClientRect().bottom<=document.querySelector('header').getBoundingClientRect().bottom"
+    )
+    page.set_viewport_size({"width": 1280, "height": 800})
     page.locator("#replies button").first.click()
     page.wait_for_selector("#replies h2:has-text('★')")
     assert "1216" in page.inner_text("#ratings")
     assert len(app.library.load(app.archive)["ratings"]) == 2
-    page.click("[data-page=test]")
-    page.select_option("#engine", value="all")
-    page.get_by_role("button", name="C code").click()
-    page.get_by_role("button", name="1", exact=True).click()
-    page.click("#start")
-    page.wait_for_selector("#answers details")
-    page.wait_for_function(
-        'document.querySelector("#status").textContent==="Local server"'
-    )
-    assert all(s["suite"] == "C" for s in app.scores.values())
-    assert not errors, errors
+    real_questions = app.full.questions()
+    app.full.questions = lambda: [
+        next(row for row in real_questions if row["suite"] == suite)
+        for suite in app.sizes
+    ]
+    page.reload()
+    page.click("#fullRun")
+    page.wait_for_selector("#fullScores tbody tr", timeout=12000)
+    assert page.locator("#fullScores tbody tr").count() == 3
+    page.reload()
+    page.wait_for_selector("#fullScores tbody tr")
+    reports = app.full.load()["reports"]
+    assert len(reports) == 1
+    assert page.locator(".metricBar").count() == 12
+    assert not page.locator(
+        "#signal-gpu,#extra,#radar,#sortPerformance,#folders"
+    ).count()
+    page.click("[data-page=questions]")
+    page.locator("#questionsList summary").first.click()
+    page.wait_for_selector("#questionsList article")
+    assert page.locator("#questionsList article").count() == 3
     page.click("[data-page=home]")
-    page.click("#standard")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.click("#rerunModel")
     page.wait_for_function(
-        'document.querySelector("#status").textContent==="Local server" && document.querySelector("#leaders strong").textContent.includes("%")',
-        timeout=12000,
+        "document.querySelectorAll('#fullHistory option').length===2", timeout=12000
     )
-    assert all(s["suite"] == "Quiz" and s["total"] == 100 for s in app.scores.values())
-    page.click("[data-page=home]")
-    before = page.inner_text("#leaders")
-    page.click("[data-page=test]")
-    page.get_by_role("button", name="1", exact=True).click()
-    page.click("#start")
+    page.select_option("#baseline", reports[0]["id"])
+    assert "(0)" in page.inner_text("#fullScores")
+    assert app.full.load()["reports"][0]["source"] == reports[0]["id"]
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.select_option("#runCategory", "Quiz")
+    page.click("#categoryRun")
     page.wait_for_function(
-        'document.querySelector("#status").textContent==="Local server" && document.querySelector("#fraction").textContent.endsWith("/ 1")'
+        "document.querySelectorAll('#fullHistory option').length===3"
     )
-    page.click("[data-page=home]")
-    assert page.inner_text("#leaders") == before
+    merged, source, _ = app.full.load()["reports"]
+    assert merged["category"] == "Quiz"
+    for model, score in merged["scores"].items():
+        assert score["total"] == 4
+        assert score["breakdown"] == source["scores"][model]["breakdown"]
+        assert all(a["samples"] for a in app.full.answers(score, model))
+    page.click("[data-page=reports]")
+    page.click("#generate")
+    page.wait_for_selector("#download")
+    assert page.is_visible("#preview")
+    page.locator("#pdfModels input").first.uncheck()
+    assert not page.is_visible("#preview")
     assert not errors, errors
     b.close()
+server.shutdown()

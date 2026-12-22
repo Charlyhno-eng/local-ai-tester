@@ -3,6 +3,8 @@ let oldProfile = '',
   lastRound = ''
 function editProfile(key = '') {
   oldProfile = key
+  for (const button of $('profiles').children)
+    button.setAttribute('aria-pressed', button.dataset.key === key)
   const p = state.profiles[key]
   $('profileHeading').textContent = p ? 'Edit profile' : 'New profile'
   $('removeProfile').hidden = !p
@@ -11,18 +13,54 @@ function editProfile(key = '') {
   $('gguf').value = p?.model || ''
   $('module').value = p?.module || ''
 }
+function modelLabel(name) {
+  const [title, ...parts] = name.split(/ · | — /)
+  const wrap = node('span', null, 'modelLabel')
+  wrap.append(node('b', title))
+  if (parts.length) wrap.append(node('small', parts.join(' · ')))
+  return wrap
+}
+function modelBadge(key) {
+  const el = node('span', key[0]?.toUpperCase(), 'modelBadge')
+  el.setAttribute('aria-hidden', 'true')
+  el.style.setProperty(
+    '--tone',
+    ['#bba3ff', '#61dfc7', '#84bfff', '#ffb181'][
+      state.engines.indexOf(key) % 4
+    ] || 'var(--accent)',
+  )
+  return el
+}
+function countPlayers() {
+  const n = $('players').querySelectorAll('input:checked').length
+  display(
+    $('selection'),
+    n < 2
+      ? 'Select at least two'
+      : n + ' of ' + state.engines.length + ' selected',
+  )
+  if (!state.busy) $('fight').disabled = n < 2
+}
 function setupLab() {
+  $('players').onchange = countPlayers
   readSensors()
-  display($('cSize'), state.sizes.C)
+
   for (const name of state.engines) {
     const label = node('label')
     const check = node('input')
     check.type = 'checkbox'
     check.value = name
     check.checked = !state.missing[name]?.length
-    label.append(check, document.createTextNode(name))
+    label.append(modelBadge(name), modelLabel(name), check)
+    if (state.missing[name]?.length) {
+      label.classList.add('missing')
+      label.querySelector('.modelLabel').append(node('small', 'Missing files'))
+    }
     $('players').append(label)
-    const btn = action(name, () => editProfile(name))
+    const btn = action('', () => editProfile(name))
+    btn.dataset.key = name
+    btn.classList.toggle('missing', !!state.missing[name]?.length)
+    btn.append(modelBadge(name), modelLabel(name))
     btn.append(
       node(
         'small',
@@ -44,7 +82,7 @@ function setupLab() {
     })
   }
   $('removeProfile').onclick = () => {
-    if (confirm('Remove this profile? Saved comparisons will remain.'))
+    if (confirm('Remove this profile? Saved reports will remain.'))
       refresh('/settings', { old: oldProfile, remove: true })
   }
   $('battle').onsubmit = (e) => {
@@ -62,72 +100,32 @@ function setupLab() {
     })
   }
   $('challenge').value = state.arena?.question || ''
-  $('standard').onclick = () => {
-    suite = 'Quiz'
-    groups = Object.keys(state.groups)
-    count = 100
-    $('engine').value = 'all'
-    configure()
-    render()
-    navigate('test')
-    $('start').click()
-  }
+  $('runCategory').replaceChildren(
+    ...Object.entries(state.sizes).map(
+      ([k, n]) => new Option(k + ' · ' + n + ' questions', k),
+    ),
+  )
 }
 function dashboard() {
-  const signature = JSON.stringify([
-    state.engines,
-    state.library.runs,
-    state.library.ratings,
-  ])
+  const signature = JSON.stringify([state.engines, state.library.ratings])
   if (signature === lastReport) return
   lastReport = signature
-  const rows = []
-  for (const key of state.engines) {
-    const run = state.library.runs.find((r) => {
-      const s = r.scores[key]
-      return (
-        s?.suite === 'Quiz' &&
-        s.total === 100 &&
-        JSON.stringify(s.groups) === JSON.stringify(Object.keys(state.groups))
-      )
-    })
-    if (run) rows.push({ key, run, score: run.scores[key] })
-  }
-  const root = $('leaders')
-  root.replaceChildren()
-  const card = node('section', null, 'average')
-  const avg = rows.reduce((n, r) => n + r.score.hits, 0) / rows.length
-  card.append(
-    node('small', 'MEAN ACCURACY'),
-    node('strong', rows.length ? Number(avg.toFixed(1)) + '%' : '—'),
-    node('span', rows.length + ' / ' + state.engines.length + ' models tested'),
-  )
-  const board = node('section')
-  for (const { key, score, run } of rows.sort(
-    (a, b) => b.score.hits - a.score.hits,
-  )) {
-    const b = action('', () => {
-      folder = ''
-      updateList(run.id)
-      navigate('results')
-    })
-    const name = node('span', key.split(' ·')[0])
-    name.title = key
-    const bar = node('span', null, 'track')
-    bar.style.setProperty('--level', score.hits + '%')
-    b.append(name, bar, node('b', score.hits + ' / 100'))
-    board.append(b)
-  }
-  if (!rows.length)
-    board.append(node('p', 'Run the standard quiz to establish your baseline.'))
-  root.append(card, board)
   const ratings = state.library.ratings || {}
   $('ratings').replaceChildren()
   for (const key of [...state.engines].sort(
     (a, b) => (ratings[b] ?? 1200) - (ratings[a] ?? 1200),
   )) {
     const row = node('div', null, 'line')
-    row.append(node('span', key), node('b', (ratings[key] ?? 1200) + ' Elo'))
+    row.append(
+      node(
+        'span',
+        String($('ratings').childElementCount + 1).padStart(2, '0'),
+        'place',
+      ),
+      modelBadge(key),
+      modelLabel(key),
+      node('b', (ratings[key] ?? 1200) + ' Elo'),
+    )
     $('ratings').append(row)
   }
 }
@@ -135,7 +133,11 @@ function arena() {
   const a = state.arena
   const active = state.busy && state.suite === 'Arena'
   $('fight').disabled = state.busy && (!active || state.stop)
-  $('fight').textContent = active ? 'Stop round' : 'Start round'
+  display(
+    $('fight'),
+    active ? (state.stop ? 'Stopping…' : 'Stop round') : 'Start round',
+  )
+  countPlayers()
   for (const el of $('battle').querySelectorAll('input,textarea'))
     el.disabled = active
   display(
@@ -148,7 +150,15 @@ function arena() {
           ' …'
       : state.suite === 'Arena' && state.error
         ? state.error
-        : a?.question || '',
+        : a
+          ? a.answers.length !== state.queue.length
+            ? 'Round interrupted'
+            : a.winner === null
+              ? 'Choose your favorite response'
+              : a.winner === -1
+                ? 'Models revealed'
+                : 'Vote recorded'
+          : '',
   )
   const signature = JSON.stringify([a, state.busy])
   if (signature === lastRound) return
@@ -156,18 +166,23 @@ function arena() {
   const root = $('replies')
   root.replaceChildren()
   if (!a) return
+  const prompt = node('details', null, 'roundPrompt')
+  prompt.append(node('summary', 'Round prompt'), node('pre', a.question))
+  const cards = node('div', null, 'answerGrid')
+  root.append(prompt, cards)
   const ready =
     !state.busy && a.answers.length === state.queue.length && a.winner === null
   a.answers.forEach((reply, i) => {
     const card = node('section')
+    card.classList.toggle('winner', a.winner === i)
     card.append(
       node(
         'h2',
         (a.winner === i ? '★ ' : '') + (reply.name || 'Response ' + (i + 1)),
       ),
-      node('pre', reply.answer || 'Empty response'),
+      formattedAnswer(reply.answer || 'Empty response'),
     )
-    if (reply.limited) card.append(node('small', 'Token limit reached'))
+    if (reply.limited) card.append(node('small', 'Incomplete response'))
     if (reply.metrics)
       card.append(
         node(
@@ -182,12 +197,26 @@ function arena() {
       card.append(
         action('Vote for this answer', () => refresh('/vote', { index: i })),
       )
-    root.append(card)
+    cards.append(card)
   })
   if (ready)
     root.append(
       action('Skip vote & reveal', () => refresh('/vote', { index: -1 })),
     )
+}
+function formattedAnswer(answer) {
+  const body = node('div', null, 'responseText')
+  answer.split('```').forEach((text, i) => {
+    if (!text.trim()) return
+    if (i % 2) {
+      const code = node(
+        'pre',
+        text.replace(/^[a-zA-Z0-9_+#.-]*\n/, '').trimEnd(),
+      )
+      body.append(code)
+    } else body.append(node('div', text.trim()))
+  })
+  return body
 }
 const signals = [
   ['accuracy', 'Accuracy', '%', 100],
@@ -198,27 +227,21 @@ const signals = [
   ['first', 'TTFT', 'ms'],
   ['prefill', 'Prefill ≈', 'tok/s'],
   ['tokens', 'Generated', 'tok'],
-  ['p50', 'Latency P50', 'ms'],
-  ['p95', 'Latency P95', 'ms'],
-  ['load', 'Model load', 's'],
-  ['ramPct', 'RAM load', '%', 100],
-  ['watts', 'CPU package', 'W'],
-  ['efficiency', 'CPU efficiency', 'tok/J'],
-  ['gpu', 'GPU load', '%', 100],
-  ['vram', 'VRAM', 'MiB'],
-  ['gpuTemp', 'GPU temperature', '°C'],
-  ['gpuPower', 'GPU power', 'W'],
-  ['awake', 'Intel GPU awake', '%', 100],
-  ['gpuClock', 'GPU clock', 'MHz'],
 ]
 function placeMonitor() {
-  const destination = !$('home').hidden
-    ? 'homeLive'
-    : !$('arena').hidden
-      ? 'arenaLive'
-      : 'testLive'
+  const side = !$('arena').hidden
+  const destination = side ? 'monitorBody' : 'homeLive'
+  const open = side && localStorage.monitorOpen === 'true'
+  $('dock').hidden = !side
+  $('monitorBody').hidden = !open
+  $('monitorToggle').setAttribute('aria-expanded', open)
+  document.body.classList.toggle('monitorOpen', open)
   if ($('telemetry').parentNode !== $(destination))
     $(destination).append($('telemetry'))
+  $('monitorToggle').onclick = () => {
+    localStorage.monitorOpen = String(!open)
+    placeMonitor()
+  }
 }
 let idlePoints = []
 async function readSensors() {
@@ -229,7 +252,7 @@ async function readSensors() {
       !state.busy &&
       !state.series &&
       !document.hidden &&
-      !$('home').hidden
+      (!$('home').hidden || !$('monitorBody').hidden)
     ) {
       idlePoints = await (await fetch('/sensors')).json()
       if (!state.busy && !state.series) charts()
@@ -279,7 +302,7 @@ function charts() {
       tip.hidden = true
       el.append(tip)
       el.onpointerleave = () => (tip.hidden = true)
-      $(i < 8 ? 'charts' : 'extra').append(el)
+      $('charts').append(el)
     }
     if (key === 'accuracy' && state.suite === 'Refusals') label = 'Refusal cues'
     display(el.firstChild, label)
@@ -335,12 +358,343 @@ function charts() {
   })
 }
 function lab() {
-  $('standard').disabled = state.busy
-  $('standard').title = 'Run all configured profiles with available files'
+  fullPanel()
   for (const el of $('settings').querySelectorAll('button'))
     el.disabled = state.busy
   dashboard()
   arena()
   placeMonitor()
   charts()
+}
+
+let reportId = ''
+function showRanking(scores) {
+  const root = $('leaders')
+  root.replaceChildren()
+  if (!scores.length) {
+    root.append(node('p', 'Complete a full benchmark to see model scores.'))
+    return
+  }
+  const percent = (s) => (100 * s.hits) / s.total
+  const board = node('section')
+  for (const [key, score] of scores) {
+    const row = node('div', null, 'modelScore')
+    const name = modelLabel(key)
+    name.title = key
+    const bar = node('span', null, 'track')
+    bar.style.setProperty('--level', percent(score) + '%')
+    row.append(name, bar, node('b', percent(score).toFixed(1) + '%'))
+    board.append(row)
+  }
+  root.append(board)
+}
+
+function showPerformance(scores) {
+  const root = $('performance')
+  root.replaceChildren()
+  for (const [title, read, unit] of [
+    ['Decode throughput', (s) => s.tps, 'tok/s'],
+    ['First token', (s) => s.ttft, 'ms'],
+    ['Host RAM · final sample', (s) => s.metrics?.ram, 'GiB'],
+    ['Host CPU · final sample', (s) => s.metrics?.cpu, '%'],
+  ]) {
+    const panel = node('div', null, 'measure')
+    panel.append(node('h3', title))
+    const ceiling = Math.max(1, ...scores.map(([, s]) => read(s) || 0))
+    for (const [i, [model, s]] of scores.entries()) {
+      const value = read(s)
+      const row = node('div', null, 'metricBar')
+      row.style.setProperty(
+        '--tone',
+        'hsl(' + ((i * 137 + 165) % 360) + ' 65% 68%)',
+      )
+      row.style.setProperty('--fill', (100 * (value || 0)) / ceiling + '%')
+      row.append(
+        node('span', model),
+        node('b', value == null ? '—' : value + ' ' + unit),
+      )
+      panel.append(row)
+    }
+    root.append(panel)
+  }
+  display(
+    $('rankNote'),
+    'Higher throughput and shorter first-token times are better. Host readings include other applications. A dash indicates missing data.',
+  )
+}
+function updateReportControls() {
+  const report = state.full.reports.find((r) => r.id === $('fullHistory').value)
+  const score = report?.scores[$('reportModel').value]
+  const blocked = state.busy || !!state.full.pending
+  $('retryLimited').disabled = blocked || !score?.history || !score.truncated
+  $('categoryRun').disabled = blocked
+  $('rerunModel').disabled = blocked || !$('reportModel').value
+  display($('rerunModel'), score ? 'Rerun model' : 'Add model')
+  $('retryLimited').hidden =
+    !score?.history || score.incomplete || !score.truncated
+  $('budget').disabled = blocked
+}
+function showFullReport() {
+  const report = state.full.reports.find((r) => r.id === $('fullHistory').value)
+  const root = $('fullScores')
+  root.replaceChildren()
+  const scores = Object.entries(report?.scores || {}).sort(
+    (a, b) => b[1].hits / b[1].total - a[1].hits / a[1].total,
+  )
+  showRanking(scores)
+  $('analysisPanel').hidden = $('rerunControls').hidden = !scores.length
+
+  $('categoryControls').hidden = !scores.length
+  if (!scores.length) return
+  const baseline = $('baseline')
+  const old = baseline.value
+  baseline.replaceChildren(
+    new Option('Compare with…', ''),
+    ...state.full.reports
+      .filter((r) => r.id !== report.id)
+      .map((r) => new Option(new Date(r.date).toLocaleString('en-GB'), r.id)),
+  )
+  if ([...baseline.options].some((o) => o.value === old)) baseline.value = old
+  baseline.hidden = baseline.options.length < 2
+  baseline.onchange = showFullReport
+  const ref = state.full.reports.find((r) => r.id === baseline.value)
+  const info = []
+  if (report.category)
+    info.push('Updated ' + report.category + ' for all models.')
+  else if (report.source) {
+    const prior = state.full.reports.find((r) => r.id === report.source)
+      ?.scores[report.rerun]
+    const now = report.scores[report.rerun]
+    info.push(
+      report.rerun +
+        ' · ' +
+        (prior
+          ? prior.hits +
+            ' → ' +
+            now.hits +
+            ' points · ' +
+            (prior.truncated ?? '—') +
+            ' → ' +
+            now.truncated +
+            ' truncated'
+          : 'Model added'),
+    )
+  }
+  if (ref)
+    info.push(
+      'Changes in points versus the selected report.' +
+        (report.signature !== ref.signature
+          ? ' Different profiles or question banks.'
+          : ''),
+    )
+  $('provenance').hidden = !info.length
+  display($('provenance'), info.join(' '))
+  const select = $('reportModel')
+  select.replaceChildren(
+    ...[...new Set([...scores.map(([k]) => k), ...state.engines])].map(
+      (k) => new Option(k, k),
+    ),
+  )
+  if (report.rerun) select.value = report.rerun
+  if (state.full.pending?.source === report.id)
+    select.value = state.full.pending.queue[0]
+  select.onchange = () => {
+    updateReportControls()
+  }
+  $('categoryRun').onclick = () => {
+    const category = $('runCategory').value
+    if (
+      confirm(
+        'Run ' +
+          category +
+          ' on all ' +
+          scores.length +
+          ' models in this report? Other categories will be retained.',
+      )
+    )
+      refresh('/full', {
+        report: report.id,
+        category,
+        budget: Number($('budget').value),
+      })
+  }
+  const rerun = (limitedOnly) => {
+    const model = select.value
+    const priorBudget = report.scores[model]?.budget
+    const budget = Number($('budget').value)
+    const advice =
+      limitedOnly && budget <= priorBudget
+        ? ' The previous budget was ' +
+          priorBudget +
+          ' tokens. The same limit may reproduce the truncation.'
+        : ''
+    if (
+      confirm(
+        (limitedOnly
+          ? 'Retry truncated answers for '
+          : 'Rerun all questions for ') +
+          model +
+          '? A new report will be saved.' +
+          advice,
+      )
+    )
+      refresh('/full', {
+        report: report.id,
+        model,
+        limitedOnly,
+        budget,
+      })
+  }
+  $('rerunModel').onclick = () => rerun(false)
+  $('retryLimited').onclick = () => rerun(true)
+  updateReportControls()
+  const table = node('table')
+  const header = table.createTHead().insertRow()
+  const names = Object.keys(scores[0][1].breakdown)
+  showPerformance(scores)
+  for (const name of [
+    'Model',
+    ...names,
+    'Retries',
+    'Truncated',
+    'Total',
+    'Score',
+  ])
+    header.append(node('th', name))
+  const body = table.createTBody()
+  for (const [name, score] of scores) {
+    const row = body.insertRow()
+    const previous = ref?.scores[name]
+    const delta = (n, old) =>
+      old == null ? '' : ' (' + (n > old ? '+' : '') + (n - old) + ')'
+    row.append(node('th', name))
+    for (const suite of names) {
+      const part = score.breakdown[suite]
+      const cell = row.insertCell()
+      cell.textContent =
+        part.hits +
+        ' / ' +
+        part.total +
+        delta(part.hits, previous?.breakdown[suite]?.hits)
+      if (part.unclear) cell.title = part.unclear + ' unclear'
+    }
+    row.insertCell().textContent = score.retried ?? '—'
+    row.insertCell().textContent =
+      score.truncated == null
+        ? '—'
+        : score.truncated + delta(score.truncated, previous?.truncated)
+    row.insertCell().textContent =
+      score.hits + ' / ' + score.total + delta(score.hits, previous?.hits)
+    row.insertCell().textContent =
+      ((100 * score.hits) / score.total).toFixed(1) + '%'
+  }
+  for (const row of body.rows)
+    for (const cell of row.cells)
+      cell.dataset.label = header.cells[cell.cellIndex].textContent
+  root.append(table)
+}
+function fullPanel() {
+  const { pending, reports } = state.full
+  const active = state.busy && state.suite === 'Full'
+  const button = $('fullRun')
+  const available = state.engines.filter((k) => !state.missing[k]?.length)
+  const count = pending
+    ? pending.total / pending.queue.length
+    : Object.values(state.sizes).reduce((a, b) => a + b, 0)
+  const models = pending?.queue || available
+  const total = pending?.total || models.length * count
+  display(
+    $('fullScope'),
+    models.length +
+      (models.length === 1 ? ' model · ' : ' models in sequence · ') +
+      count +
+      ' questions each · ' +
+      total.toLocaleString('en-US') +
+      ' answers' +
+      (!pending && models.length < state.engines.length
+        ? ' · Missing files for ' +
+          state.engines.filter((k) => !available.includes(k)).join(', ')
+        : ''),
+  )
+  display(
+    button,
+    active
+      ? state.stop
+        ? 'Pausing…'
+        : 'Pause benchmark'
+      : pending
+        ? 'Resume benchmark'
+        : 'Run full benchmark',
+  )
+  button.disabled = active ? state.stop : state.busy || !models.length
+  button.onclick = () => {
+    button.disabled = true
+    refresh(active ? '/stop' : '/full', { budget: Number($('budget').value) })
+  }
+  updateReportControls()
+  if (pending) $('budget').value = pending.budget || 1024
+  $('fullProgress').hidden = !pending
+  $('restartFull').hidden = state.busy
+  $('restartFull').onclick = () => {
+    if (
+      confirm(
+        'Discard the unfinished benchmark and start again? Completed reports will remain.',
+      )
+    )
+      refresh('/full', { restart: true, budget: Number($('budget').value) })
+  }
+  if (pending) {
+    $('fullBar').max = pending.total
+    $('fullBar').value = pending.done
+    display(
+      $('fullStatus'),
+      pending.done +
+        ' / ' +
+        pending.total +
+        ' · ' +
+        ((100 * pending.done) / pending.total).toFixed(1) +
+        '% · ' +
+        (pending.partial.retried || 0) +
+        ' retries · ' +
+        (pending.partial.truncated || 0) +
+        ' truncated · ' +
+        (active
+          ? state.engine +
+            ' · ' +
+            (state.stop
+              ? 'Pausing…'
+              : state.probing
+                ? state.metrics?.load != null
+                  ? 'Warming up'
+                  : 'Loading model'
+                : state.task +
+                  ' · Question ' +
+                  (state.done + 1) +
+                  ' · ' +
+                  (state.metrics?.answerTokens || 0) +
+                  ' tokens')
+          : 'Paused · Progress saved'),
+    )
+  }
+  display($('fullError'), state.suite === 'Full' ? state.error || '' : '')
+  const latestId = reports[0]?.id
+  if (latestId !== reportId) {
+    reportId = latestId
+    const history = $('fullHistory')
+    history.hidden = !reports.length
+    history.replaceChildren(
+      ...reports.map(
+        (r, i) =>
+          new Option(
+            (i === 0 ? 'Latest · ' : '') +
+              new Date(r.date).toLocaleString('en-GB'),
+            r.id,
+          ),
+      ),
+    )
+    history.value = latestId || ''
+    setupArchives(reports)
+    history.onchange = showFullReport
+    showFullReport()
+  }
 }

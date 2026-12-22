@@ -11,7 +11,9 @@ def write(path, data):
 
 def load(path):
     if path.exists():
-        return json.loads(path.read_text())
+        data = json.loads(path.read_text())
+        data.pop("questions", None)
+        return data
     original = path.parent / "original-100.json"
     runs = []
     if original.exists():
@@ -27,7 +29,7 @@ def load(path):
                 "scores": scores,
             }
         )
-    library = {"runs": runs, "questions": []}
+    library = {"runs": runs}
     write(path, library)
     return library
 
@@ -56,18 +58,15 @@ def field(data, key, limit):
 
 
 def edit(library, action, data):
-    key = "runs" if action == "/organize" else "questions"
-    items = list(library[key])
-    if data.get("id"):
-        index = next(
-            (i for i, item in enumerate(items) if item["id"] == data["id"]), None
-        )
-        if index is None:
+    items = list(library["runs"])
+    if action == "/delete-folder":
+        folder = field(data, "folder", 40)
+        remaining = [r for r in items if r["folder"] != folder]
+        if len(remaining) == len(items):
             raise ValueError
-    elif action == "/question":
-        index = len(items)
-        items.append({"id": uuid4().hex})
-    else:
+        return {**library, "runs": remaining}
+    index = next((i for i, item in enumerate(items) if item["id"] == data["id"]), None)
+    if index is None:
         raise ValueError
     if action == "/organize":
         items[index] = dict(
@@ -76,10 +75,9 @@ def edit(library, action, data):
     elif action == "/remove":
         items.pop(index)
     else:
-        items[index] = dict(
-            items[index],
-            group=field(data, "group", 40),
-            question=field(data, "question", 800),
-            expected=field(data, "expected", 500),
-        )
-    return {**library, key: items}
+        raise ValueError
+    return {**library, "runs": items}
+
+
+def answer_path(archive, entry):
+    return archive.with_name("answers-" + entry["id"] + ".json")

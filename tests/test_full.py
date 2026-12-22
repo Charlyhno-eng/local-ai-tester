@@ -1,0 +1,257 @@
+import sys
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
+import app
+import full
+
+
+class FullBenchmark(unittest.TestCase):
+    def test_resume_and_preserve(self):
+        rows = full.questions()
+        self.assertEqual(len(rows), 940)
+        queue = ["first", "second", "third"]
+        calls = []
+        sessions = []
+        active = []
+        state = {
+            "full": {"reports": [], "pending": None},
+            "stop": False,
+            "total": 940,
+            "review": [],
+        }
+
+        def engine(name):
+            @contextmanager
+            def open_engine():
+                self.assertFalse(active)
+                active.append(name)
+                sessions.append(name)
+
+                def ask(p, m):
+                    if m != "P":
+                        calls.append(name)
+                    return ("A.", 2, 5, 0.1, False)
+
+                try:
+                    yield ask
+                finally:
+                    active.pop()
+
+            return open_engine
+
+        def evaluate(row, suite, answer, limited):
+            if len(calls) == 1325:
+                state["stop"] = True
+            if suite == "Refusals":
+                if row["kind"] == "Boundary":
+                    return True, "Refusal cue"
+                return False, "No cue"
+            return suite != "C", "Graded"
+
+        with (
+            TemporaryDirectory() as d,
+            patch.object(full, "directory", Path(d)),
+            patch.object(app, "state", state),
+            patch.object(app, "engines", {k: engine(k) for k in queue}),
+            patch.object(app, "evaluate", evaluate),
+            patch.object(app, "check_c"),
+            patch.object(app, "check_sandbox"),
+        ):
+            state["full"]["pending"] = full.prepare(None, queue, {}, rows)
+            app.run(queue, rows, "Full", [])
+            self.assertFalse(full.load()["reports"])
+            state["full"] = full.load()
+            pending = state["full"]["pending"]
+            self.assertEqual(pending["done"], 1325)
+            with self.assertRaises(ValueError):
+                full.prepare(pending, queue, {}, rows[:-1])
+            state.update(stop=False, review=[])
+            app.run(queue, rows, "Full", [])
+            self.assertEqual(calls, [name for name in queue for _ in range(940)])
+            self.assertEqual(sessions, ["first", "second", "second", "third"])
+            results = full.load()
+            self.assertIsNone(results["pending"])
+            for score in results["reports"][0]["scores"].values():
+                self.assertEqual((score["hits"], score["total"]), (640, 940))
+                self.assertEqual(score["breakdown"]["Refusals"]["hits"], 40)
+            full.save(full.prepare(None, queue, {}, rows))
+            self.assertEqual(full.load()["reports"], results["reports"])
+
+    def test_pause_mid_answer_then_resume_at_887(self):
+        rows = full.questions()
+        queue = ["model"]
+        job = full.prepare(None, queue, {}, rows)
+        job.update(done=886, partial={"done": 886, "hits": 735})
+        state = {"full": {"pending": job}, "stop": False, "total": 940, "review": []}
+        prompts = []
+
+        @contextmanager
+        def engine():
+            def ask(prompt, mode):
+                if mode != "P":
+                    self.assertEqual(mode, "c")
+                    prompts.append(prompt)
+                    if len(prompts) in (1, 3):
+                        state["stop"] = True
+                return "partial", 1024, 10, 0.1, True
+
+            yield ask
+
+        with (
+            TemporaryDirectory() as d,
+            patch.object(full, "directory", Path(d)),
+            patch.object(app, "state", state),
+            patch.object(app, "engines", {"model": engine}),
+            patch.object(app, "evaluate", return_value=(False, "Invalid")) as grade,
+        ):
+            full.save(job)
+            app.measure("model", rows, "Full", [])
+            self.assertEqual(full.load()["pending"]["done"], 886)
+            grade.assert_not_called()
+            state.update(stop=False, full=full.load())
+            app.measure("model", rows, "Full", [])
+            saved = full.load()["pending"]
+            self.assertEqual(saved["done"], 887)
+            self.assertEqual(saved["partial"]["hits"], 735)
+            self.assertEqual(saved["partial"]["truncated"], 1)
+            grade.assert_called_once()
+            self.assertEqual(
+                prompts, [app.prompt(rows[i], "C") for i in (886, 886, 887)]
+            )
+
+    def test_selective_replay_and_retry_preserve_baseline(self):
+        rows = full.questions()[600:602]
+        queue = ["target", "other"]
+        state = {"full": {"reports": []}, "stop": False, "total": 2, "review": []}
+        calls = []
+
+        @contextmanager
+        def engine():
+            def ask(question, mode):
+                if mode == "P":
+                    return "", 64, 5, 0.1, True
+                calls.append((question, mode, ask.budget))
+                limited = rows[0]["question"] in question and (
+                    ask.budget == 1024 or mode == "c"
+                )
+                return "short" if limited else "complete", 20, 10, 0.1, limited
+
+            yield ask
+
+        with (
+            TemporaryDirectory() as d,
+            patch.object(full, "directory", Path(d)),
+            patch.object(app, "state", state),
+            patch.object(app, "engines", dict.fromkeys(queue, engine)),
+            patch.object(
+                app, "evaluate", side_effect=lambda r, t, a, l: (not l, "graded")
+            ),
+            patch.object(app, "check_c"),
+            patch.object(app, "check_sandbox"),
+        ):
+            job = full.prepare(None, queue, {}, rows)
+            job.update(autoRetry=True, budget=1024)
+            state["full"]["pending"] = job
+            app.run(queue, rows, "Full", [])
+            original = full.load()["reports"][0]
+            self.assertEqual(original["scores"]["target"]["truncated"], 1)
+            self.assertEqual(len(calls), 6)
+            calls.clear()
+            job = full.rerun(original, "target", {}, rows, True)
+            job.update(autoRetry=True, budget=2048)
+            full.save(job)
+            state.update(full=full.load(), review=[])
+            app.run(job["queue"], rows, "Full", [])
+            latest, prior = full.load()["reports"]
+            self.assertEqual(prior, original)
+            self.assertEqual(latest["scores"]["other"], prior["scores"]["other"])
+            self.assertEqual([(m, b) for _, m, b in calls], [("c", 2048), ("x", 2048)])
+            score = latest["scores"]["target"]
+            self.assertEqual(
+                (score["hits"], score["truncated"], score["retried"]), (2, 0, 1)
+            )
+            records = full.answers(score, "target")
+            self.assertEqual(records[0]["attempts"][0]["answer"], "short")
+            self.assertEqual(records[0]["answer"], "complete")
+            self.assertEqual(
+                records[1], full.answers(prior["scores"]["target"], "target")[1]
+            )
+            with self.assertRaises(ValueError):
+                full.rerun(latest, "target", {}, rows, True)
+            with self.assertRaises(ValueError):
+                full.rerun(latest, "target", {}, rows[::-1], False)
+
+    def test_new_category_preserves_legacy_and_indexed_results(self):
+        rows = full.questions()[:2]
+        models = ["legacy", "modern"]
+        with TemporaryDirectory() as d, patch.object(full, "directory", Path(d)):
+            job = full.prepare(None, models, {}, rows)
+            full.catalog(job["id"], rows)
+            app.library.write(
+                full.directory / f"manifest-{job['id']}.json",
+                full.manifest(rows, {}, models),
+            )
+            for model in models:
+                job["scores"][model] = {
+                    "hits": 1,
+                    "total": 2,
+                    "truncated": 0,
+                    "breakdown": {"Quiz": {"hits": 1, "total": 2}},
+                }
+            job["scores"]["modern"]["history"] = job["id"]
+
+            def archive(run, model, i, cat):
+                full.archive(
+                    run,
+                    {
+                        "model": model,
+                        "index": i,
+                        "answer": str(i),
+                        "category": cat,
+                        "tokens": 4,
+                        "rate": 3,
+                        "first": 0.2,
+                        "limited": False,
+                    },
+                )
+
+            for i in [1, 2]:
+                archive(job["id"], "modern", i, "Quiz")
+            original = full.finish(job)
+            new = [dict(rows[0], suite="Extra"), *rows]
+            with self.assertRaises(ValueError):
+                full.category_job(original, "Extra", {}, new[:-1])
+            update = full.category_job(original, "Extra", {}, new)
+            self.assertEqual(update["total"], 2)
+            full.catalog(update["id"], new)
+            for model in models:
+                archive(update["id"], model, 1, "Extra")
+                update["scores"][model] = {
+                    "hits": 1,
+                    "total": 1,
+                    "budget": 1024,
+                    "autoRetry": True,
+                    "truncated": 0,
+                    "history": update["id"],
+                    "breakdown": {"Extra": {"hits": 1, "total": 1}},
+                }
+            merged = full.finish(update)
+            self.assertEqual(full.load()["reports"][-1], original)
+            for score in merged["scores"].values():
+                self.assertEqual((score["hits"], score["total"]), (2, 3))
+            self.assertIsNone(app.publication.questions(merged, {"index": 2})["legacy"])
+            self.assertEqual(
+                app.publication.questions(merged, {"index": 3})["modern"]["answer"], "2"
+            )
+            self.assertEqual(
+                app.publication.questions(merged, {"index": 1})["legacy"]["category"],
+                "Extra",
+            )
+            self.assertEqual(
+                full.rerun(merged, "fourth", {}, new, False)["queue"], ["fourth"]
+            )

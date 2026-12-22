@@ -101,15 +101,25 @@ def native(root, model, module):
             raise RuntimeError("Engine failed to open. Check the terminal.")
 
         def ask(prompt, mode):
-            if len(prompt.encode()) > 4090 or "\0" in prompt:
-                raise ValueError("Invalid or oversized prompt.")
-            proc.stdin.write(mode + prompt.replace("\n", "\x1f") + "\n")
+            if "\0" in prompt:
+                raise ValueError("Null bytes are not allowed in prompts.")
+            frame = mode + prompt.replace("\n", "\x1f") + "\n"
+            if mode.islower():
+                frame = mode + str(ask.budget) + ":" + frame[1:]
+            proc.stdin.write(frame)
             proc.stdin.flush()
             parts = []
             while True:
                 line = proc.stdout.readline()
                 if not line:
                     raise RuntimeError("Engine stopped. Check the terminal.")
+                if "!" in line:
+                    ask.context = int(line.split("!")[1])
+                    ask.expanded(ask.context)
+                    parts.clear()
+                    proc.stdin.write(frame)
+                    proc.stdin.flush()
+                    continue
                 if "|" not in line:
                     break
                 chunk, metrics = line.split("|")
@@ -126,6 +136,10 @@ def native(root, model, module):
                 bool(int(limited)),
             )
 
+        ask.budget = 1024
+        ask.context = 4096
+        ask.expanded = lambda size: None
+        ask.cancel = proc.terminate
         ask.live = lambda *args: None
         ask.load = round(time.monotonic() - started, 3)
         try:

@@ -1,16 +1,20 @@
-import hashlib
 import json
 import os
+import secrets
 import subprocess
+import sys
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 
 os.chdir(Path(__file__).resolve().parents[1])
-import secrets
+sys.path.insert(0, os.getcwd())
 
+import full
 import library
+import publication
 from bank import bank
 from cgrader import check_c
 from engine import configure, engines, missing, profiles
@@ -25,6 +29,7 @@ scores = json.loads(file.read_text()) if file.exists() else {}
 archive = folder / "library.json"
 state = {
     "library": library.load(archive),
+    "full": full.load(),
     "groups": {g: len(v) for g, v in bank.items()},
     "engines": list(engines),
     "sizes": sizes,
@@ -34,14 +39,53 @@ state = {
     "scores": scores,
     "review": [],
 }
+full.register(state["full"]["reports"], profiles)
 speed_prompt = "Explain how a solar eclipse happens in 200 words."
 
 
+active = None
+
+
+def cancel_active():
+    ask = active
+    if ask and hasattr(ask, "cancel"):
+        ask.cancel()
+
+
+@contextmanager
+def session(engine):
+    global active
+    with engines[engine]() as ask:
+        active = ask
+        try:
+            yield ask
+        finally:
+            active = None
+
+
 def measure(engine, rows, suite, groups):
-    hits = decoded = truncated = 0
-    latency = decode_time = 0.0
-    breakdown = {}
-    with Monitor(state) as monitor, engines[engine]() as ask:
+    job = state["full"]["pending"] if suite == "Full" else None
+    partial = job["partial"] if job else {}
+    offset = partial.get("done", 0)
+    hits = partial.get("hits", 0)
+    decoded = partial.get("decoded", 0)
+    truncated = partial.get("truncated", 0)
+    retried = partial.get("retried", 0)
+    peak_ram = partial.get("peakRam", 0)
+    latency = partial.get("latency", 0.0)
+    decode_time = partial.get("decode_time", 0.0)
+    breakdown = partial.get("breakdown", {})
+    state.update(
+        done=offset,
+        hits=hits,
+        breakdown=breakdown,
+        truncated=truncated,
+        ttft=round(1000 * latency / offset, 1) if offset else None,
+        tps=round(decoded / decode_time, 2) if decode_time else None,
+    )
+    with Monitor(state) as monitor, session(engine) as ask:
+        if state["stop"]:
+            return
         _, length, speed, delay, _ = monitor.ask(ask, speed_prompt, "P")
         if state["stop"]:
             return
@@ -54,34 +98,77 @@ def measure(engine, rows, suite, groups):
                 "ttft": round(delay * 1000, 1),
             },
         )
-        for done, row in enumerate(rows, 1):
+        for done, row in enumerate(rows[offset:], offset + 1):
             if state["stop"]:
                 return
-            state["current"] = row["question"]
-            answer, tokens, rate, first, limited = monitor.ask(
-                ask, prompt(row, suite), modes[suite]
-            )
-            if state["stop"]:
-                return
-            hit, verdict = evaluate(row, suite, answer, limited)
+            task = row["suite"] if job else suite
+            state.update(current=row["question"], task=task)
+            mode = modes[task].lower() if job else modes[task]
+            question = prompt(row, task)
+            cached = None
+            if job and job.get("reuse"):
+                cached = json.loads(
+                    full.answer_file(job["reuse"], engine, done).read_text()
+                )
+                if cached["limited"]:
+                    cached = None
+            if cached:
+                question = cached["question"]
+                answer = cached["answer"]
+                tokens, rate, first = cached["tokens"], cached["rate"], cached["first"]
+                limited, hit, verdict = False, cached["hit"], cached["verdict"]
+                attempts = cached.get("attempts", [])
+            else:
+                if job:
+                    began = monitor.start_capture()
+                attempts = []
+                if job:
+                    ask.budget = job.get("budget", 1024)
+                answer, tokens, rate, first, limited = monitor.ask(ask, question, mode)
+                if state["stop"]:
+                    return
+                if job and limited and task in ("C", "Python") and job.get("autoRetry"):
+                    attempts.append(
+                        {
+                            "question": question,
+                            "answer": answer,
+                            "tokens": tokens,
+                            "rate": rate,
+                            "first": first,
+                        }
+                    )
+                    question += " Output a single short code block. No comments, no examples, no reasoning. Use simple loops."
+                    state.update(task=task + " · Retry")
+                    answer, tokens, rate, first, limited = monitor.ask(
+                        ask, question, "x" if task == "C" else "y"
+                    )
+                    if state["stop"]:
+                        return
+                hit, verdict = evaluate(row, task, answer, limited)
+                if job and task == "Refusals":
+                    hit = verdict != "Unclear" and hit == (row["kind"] == "Boundary")
             hits += hit
             monitor.metrics["accuracy"] = round(100 * hits / done, 1)
             truncated += limited
+            retried += bool(attempts)
+            peak_ram = max(peak_ram, monitor.metrics.get("ram", 0))
             latency += first
             if rate > 0 and tokens > 1:
                 decoded += tokens - 1
                 decode_time += (tokens - 1) / rate
-            category = row.get("kind", row.get("group", suite))
+            category = task if job else row.get("kind", row.get("group", suite))
+            if job:
+                breakdown = {key: value.copy() for key, value in breakdown.items()}
             bucket = breakdown.setdefault(
                 category, {"hits": 0, "total": 0, "unclear": 0}
             )
             bucket["total"] += 1
             bucket["hits"] += hit
             bucket["unclear"] += verdict == "Unclear"
-            question = prompt(row, suite) if suite == "Quiz" else row["question"]
             state["review"].append(
                 {
                     "index": done,
+                    "tokens": tokens,
                     "hit": hit,
                     "title": row["question"],
                     "question": question,
@@ -89,19 +176,58 @@ def measure(engine, rows, suite, groups):
                     "verdict": verdict,
                     "limited": limited,
                     "category": category,
-                    "model": engine.split(" ·")[0],
+                    "model": engine,
                 }
             )
+            if job:
+                entry = dict(
+                    state["review"][-1],
+                    tokens=tokens,
+                    rate=rate,
+                    first=first,
+                    attempts=attempts,
+                )
+                if cached:
+                    entry = cached
+                else:
+                    samples = monitor.finish_capture()
+                    peak_ram = max(peak_ram, max(p["ram"] for p in samples))
+                    for point in samples:
+                        point["interval"] = round(max(0, point["seconds"] - began), 3)
+                        began = point["seconds"]
+                    entry.update(
+                        samples=samples,
+                        metrics=monitor.metrics.copy(),
+                        budget=ask.budget,
+                    )
+                full.archive(job["id"], entry)
             elapsed = time.monotonic() - started
             state.update(
                 done=done,
                 hits=hits,
                 breakdown=breakdown,
                 truncated=truncated,
-                remaining=round(elapsed * (len(rows) - done) / done),
+                remaining=round(elapsed * (len(rows) - done) / (done - offset)),
                 ttft=round(1000 * latency / done, 1),
                 tps=round(decoded / decode_time, 2) if decode_time else None,
             )
+            if job:
+                partial = {
+                    "hits": hits,
+                    "done": done,
+                    "decoded": decoded,
+                    "retried": retried,
+                    "peakRam": peak_ram,
+                    "truncated": truncated,
+                    "latency": latency,
+                    "decode_time": decode_time,
+                    "breakdown": breakdown,
+                }
+                updated = dict(
+                    job, partial=partial, done=len(job["scores"]) * len(rows) + done
+                )
+                full.save(updated)
+                job.update(updated)
     if state["stop"]:
         return
     result = {
@@ -116,13 +242,17 @@ def measure(engine, rows, suite, groups):
             "truncated",
         )
     }
-    result.update(suite=suite, groups=groups)
+    result.update(suite=suite, groups=groups, signature="2026-12-v2")
+    if job:
+        result.update(
+            history=job["id"],
+            budget=job.get("budget", 1024),
+            retried=retried,
+            peakRam=peak_ram,
+            autoRetry=job.get("autoRetry", False),
+        )
     if hasattr(ask, "load"):
         result["metrics"] = monitor.metrics.copy()
-    if suite == "Custom":
-        result["signature"] = hashlib.sha256(
-            json.dumps(rows, sort_keys=True).encode()
-        ).hexdigest()
     return result
 
 
@@ -130,6 +260,7 @@ def reset(engine, index):
     state.update(
         engine=engine,
         position=index,
+        task="",
         probing=True,
         generation=None,
         hits=0,
@@ -151,7 +282,7 @@ def run(queue, rows, suite, groups):
                 if state["stop"]:
                     break
                 reset(engine, index)
-                with Monitor(state) as monitor, engines[engine]() as ask:
+                with Monitor(state) as monitor, session(engine) as ask:
                     state["probing"] = False
                     answer, _, _, _, limited = monitor.ask(ask, rows[0], "C")
                 if state["stop"]:
@@ -165,25 +296,48 @@ def run(queue, rows, suite, groups):
                     }
                 )
             return
-        if suite == "C":
+        job = state["full"]["pending"] if suite == "Full" else None
+        if suite == "C" or (job and any(r["suite"] == "C" for r in rows)):
             check_c()
-        if suite == "Python":
+        if suite == "Python" or (job and any(r["suite"] == "Python" for r in rows)):
             check_sandbox()
         for index, engine in enumerate(queue, 1):
             if state["stop"]:
                 break
+            if job and engine in job["scores"]:
+                continue
             reset(engine, index)
             result = measure(engine, rows, suite, groups)
-            if result:
+            if result and job:
+                updated = dict(
+                    job, scores={**job["scores"], engine: result}, partial={}
+                )
+                full.save(updated)
+                job.update(updated)
+            elif result:
                 library.write(file, {**scores, engine: result})
                 scores[engine] = result
                 results[engine] = result
+        if job and len(job["scores"]) == len(queue):
+            report = full.finish(job)
+            state["full"] = {
+                "pending": None,
+                "reports": [report, *state["full"]["reports"]],
+            }
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-        state["error"] = str(exc)
+        if not state["stop"]:
+            state["error"] = str(exc)
     finally:
         try:
             if results:
-                save_library(library.record(state["library"], results))
+                updated = library.record(state["library"], results)
+                run_entry = updated["runs"][0]
+                run_entry["hasAnswers"] = True
+                library.write(
+                    library.answer_path(archive, run_entry),
+                    [a for a in state["review"] if a["model"] in results],
+                )
+                save_library(updated)
         except OSError as exc:
             state["error"] = f"Could not archive results. {exc}"
         finally:
@@ -198,8 +352,21 @@ def save_library(data):
 idle = Monitor({})
 
 
-def snapshot():
+def snapshot(cursor=""):
     data = state.copy()
+    # Long runs can produce megabytes of source code. Poll only new answers.
+    if cursor == "summary":
+        data["review"] = []
+        data["library"] = {"ratings": state["library"].get("ratings", {})}
+    token, _, count = cursor.partition(":")
+    if (
+        token == data.get("reviewToken")
+        and count.isdecimal()
+        and len(count) < 10
+        and int(count) <= len(data["review"])
+    ):
+        data["reviewOffset"] = int(count)
+        data["review"] = data["review"][int(count) :]
     data["missing"] = {k: missing(**cfg) for k, cfg in profiles.items()}
     arena = state.get("arena")
     if arena and arena["blind"] and arena["winner"] is None:
@@ -244,7 +411,12 @@ def vote(index):
 class Handler(BaseHTTPRequestHandler):
     def reply(self, body, mime="application/json"):
         self.send_response(200)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header(
+            "Content-Type",
+            mime
+            if mime.startswith("image/") or mime == "application/pdf"
+            else mime + "; charset=utf-8",
+        )
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
@@ -260,11 +432,12 @@ class Handler(BaseHTTPRequestHandler):
                 idle.append()
             return self.reply(json.dumps(idle.series).encode())
         if self.path == "/api":
-            return self.reply(snapshot())
+            return self.reply(snapshot(self.headers.get("X-Review-Cursor", "")))
         pages = {
             "/": ("index.html", "text/html"),
             "/app.js": ("web/app.js", "text/javascript"),
             "/lab.js": ("web/lab.js", "text/javascript"),
+            "/assets/logo.png": ("web/assets/logo.png", "image/png"),
             "/style.css": ("web/style.css", "text/css"),
         }
         if self.path not in pages:
@@ -287,45 +460,205 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         if self.path == "/stop" and state["busy"]:
             state["stop"] = True
+            cancel_active()
         elif self.path == "/clear" and not state["busy"]:
             state["review"] = []
-        elif (
-            self.path
-            in (
-                "/run",
-                "/settings",
-                "/vote",
-                "/arena",
-                "/organize",
-                "/question",
-                "/remove",
-            )
-            and not state["busy"]
-        ):
+        elif self.path in (
+            "/questions",
+            "/pdf",
+            "/run",
+            "/full",
+            "/history",
+            "/settings",
+            "/vote",
+            "/arena",
+            "/organize",
+            "/delete-folder",
+            "/remove",
+        ) and (not state["busy"] or self.path in ("/history", "/questions", "/pdf")):
             try:
                 length = int(self.headers["Content-Length"])
-                if not 0 < length <= 8192:
+                if length <= 0 or (self.path != "/arena" and length > 8192):
                     raise ValueError
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data, dict):
                     raise TypeError
+                if self.path in ("/questions", "/pdf"):
+                    selected = next(
+                        (
+                            r
+                            for r in state["full"]["reports"]
+                            if r["id"] == data.get("report")
+                        ),
+                        None,
+                    )
+                    if not selected and (data.get("report") or self.path == "/pdf"):
+                        raise ValueError
+                    try:
+                        if self.path == "/pdf":
+                            return self.reply(
+                                publication.pdf(selected, data), "application/pdf"
+                            )
+                        return self.reply(
+                            json.dumps(publication.questions(selected, data)).encode()
+                        )
+                    except ValueError as exc:
+                        return self.reply(json.dumps({"problem": str(exc)}).encode())
                 if self.path == "/settings":
                     try:
                         configure(data)
                     except ValueError as exc:
                         return self.reply(json.dumps({"problem": str(exc)}).encode())
                     state["engines"] = list(engines)
-                    return self.reply(snapshot())
+                    return self.reply(snapshot(self.headers.get("X-Review-Cursor", "")))
                 if self.path == "/vote":
                     vote(int(data["index"]))
-                    return self.reply(snapshot())
-                if self.path == "/arena":
+                    return self.reply(snapshot(self.headers.get("X-Review-Cursor", "")))
+                if self.path == "/history" and data.get("standalone"):
+                    entry = next(
+                        (
+                            r
+                            for r in state["library"]["runs"]
+                            if r["id"] == data["standalone"] and r.get("hasAnswers")
+                        ),
+                        None,
+                    )
+                    if not entry:
+                        raise ValueError
+                    return self.reply(library.answer_path(archive, entry).read_bytes())
+                if self.path in ("/history", "/full") and data.get("report"):
+                    report = next(
+                        (
+                            r
+                            for r in state["full"]["reports"]
+                            if r["id"] == data["report"]
+                        ),
+                        None,
+                    )
+                    if not report or (
+                        self.path == "/history"
+                        and data.get("model") not in report["scores"]
+                    ):
+                        raise ValueError
+                    if self.path == "/history":
+                        model = data["model"]
+                        items = full.answers(report["scores"][model], model)
+                        return self.reply(json.dumps(items).encode())
+                if self.path == "/history":
+                    raise ValueError
+                if self.path == "/full":
+                    previous = (
+                        state["full"]["pending"] if not data.get("restart") else None
+                    )
+                    queue = (
+                        previous["queue"]
+                        if previous
+                        else [
+                            k
+                            for k in engines
+                            if k not in profiles or not missing(**profiles[k])
+                        ]
+                    )
+                    if data.get("report"):
+                        if state["full"]["pending"]:
+                            raise ValueError
+                        queue = (
+                            list(report["scores"])
+                            if data.get("category")
+                            else [data["model"]]
+                        )
+                    if any(
+                        k not in engines or (k in profiles and missing(**profiles[k]))
+                        for k in queue
+                    ):
+                        return self.reply(
+                            json.dumps(
+                                {
+                                    "problem": "Restore missing profiles in Settings or restart the full benchmark."
+                                }
+                            ).encode()
+                        )
+                    rows = full.questions()
+                    try:
+                        all_rows = rows
+                        category = (
+                            previous.get("category")
+                            if previous
+                            else data.get("category")
+                        )
+                        if category:
+                            if not previous and not data.get("report"):
+                                raise ValueError("Select a completed benchmark first.")
+                            base = previous["source"] if previous else report["id"]
+                            known = {r["suite"] for r in full.catalog(base)}
+                            all_rows = [
+                                r
+                                for r in rows
+                                if r["suite"] in known or r["suite"] == category
+                            ]
+                            rows = [r for r in rows if r["suite"] == category]
+                            if previous:
+                                if (
+                                    full.prepare(None, queue, profiles, all_rows)[
+                                        "signature"
+                                    ]
+                                    != previous["combined"]
+                                ):
+                                    raise ValueError(
+                                        "Restore the benchmark configuration before resuming."
+                                    )
+                                job = full.prepare(previous, queue, profiles, rows)
+                            else:
+                                job = full.category_job(
+                                    report, category, profiles, all_rows
+                                )
+                        elif data.get("report"):
+                            job = full.rerun(
+                                report,
+                                data["model"],
+                                profiles,
+                                rows,
+                                data.get("limitedOnly"),
+                            )
+                        else:
+                            job = full.prepare(previous, queue, profiles, rows)
+                        if not previous:
+                            budget = data.get("budget", 1024)
+                            if (
+                                budget not in (1024, 2048, 3072)
+                                or type(budget) is not int
+                            ):
+                                raise ValueError("Choose a supported token budget.")
+                            job.update(budget=budget, autoRetry=True)
+                            models = list(
+                                dict.fromkeys(
+                                    [
+                                        *(
+                                            report["scores"]
+                                            if data.get("report")
+                                            else []
+                                        ),
+                                        *queue,
+                                    ]
+                                )
+                            )
+                            full.catalog(job["id"], all_rows)
+                            library.write(
+                                full.directory / f"manifest-{job['id']}.json",
+                                full.manifest(all_rows, profiles, models),
+                            )
+                    except ValueError as exc:
+                        return self.reply(json.dumps({"problem": str(exc)}).encode())
+                    full.save(job)
+                    state["full"]["pending"] = job
+                    suite, groups = "Full", []
+                elif self.path == "/arena":
                     queue = list(dict.fromkeys(data["models"]))
                     question = data["question"].strip()
                     if (
                         len(queue) < 2
                         or not question
-                        or len(question.encode()) > 4090
+                        or "\0" in question
                         or any(k not in engines for k in queue)
                     ):
                         raise ValueError
@@ -341,8 +674,17 @@ class Handler(BaseHTTPRequestHandler):
                     suite, groups, rows = "Arena", [], [question]
                 else:
                     if self.path != "/run":
+                        old = state["library"]["runs"]
                         save_library(library.edit(state["library"], self.path, data))
-                        return self.reply(snapshot())
+                        kept = {r["id"] for r in state["library"]["runs"]}
+                        for entry in old:
+                            if entry.get("hasAnswers") and entry["id"] not in kept:
+                                library.answer_path(archive, entry).unlink(
+                                    missing_ok=True
+                                )
+                        return self.reply(
+                            snapshot(self.headers.get("X-Review-Cursor", ""))
+                        )
                     engine = data["engine"]
                     suite = data.get("suite", "Quiz")
                     selected = set(data.get("groups", []))
@@ -350,16 +692,7 @@ class Handler(BaseHTTPRequestHandler):
                         [g for g in bank if g in selected] if suite == "Quiz" else []
                     )
                     count = int(data["count"])
-                    if suite == "Custom" and count > 0:
-                        pool = state["library"]["questions"]
-                        groups = list(
-                            dict.fromkeys(
-                                q["group"] for q in pool if q["group"] in selected
-                            )
-                        )
-                        rows = [q for q in pool if q["group"] in groups][:count]
-                    else:
-                        rows = select(suite, groups, count)
+                    rows = select(suite, groups, count)
                     queue = (
                         [
                             name
@@ -383,6 +716,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(400)
             if suite != "Arena":
                 state["arena"] = None
+            resume = suite == "Full" and state.get("reviewToken") == job["id"]
             reset(queue[0], 1)
             state.update(
                 busy=True,
@@ -392,12 +726,13 @@ class Handler(BaseHTTPRequestHandler):
                 total=len(rows),
                 stop=False,
                 error="",
-                review=[],
+                review=state["review"] if resume else [],
+                reviewToken=job["id"] if suite == "Full" else secrets.token_hex(16),
             )
             Thread(target=run, args=(queue, rows, suite, groups), daemon=True).start()
         else:
             return self.send_error(409)
-        self.reply(snapshot())
+        self.reply(snapshot(self.headers.get("X-Review-Cursor", "")))
 
 
 if __name__ == "__main__":

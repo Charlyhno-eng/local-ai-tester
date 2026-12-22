@@ -14,9 +14,10 @@ from suites import evaluate, probes, select, tasks
 
 class Tests(unittest.TestCase):
     def test_quiz(self):
-        rows = select("Quiz", list(bank), 160)
-        self.assertEqual(len(rows), 160)
+        rows = select("Quiz", list(bank), 300)
+        self.assertEqual(len(rows), 300)
         self.assertEqual(rows[:100], select("Quiz", list(bank), 100))
+        self.assertEqual(len({r["question"].lower() for r in rows}), 300)
         for row in rows:
             self.assertEqual(len(set(row["choices"])), 4)
             outcomes = [evaluate(row, "Quiz", k + ".", False)[0] for k in "ABCD"]
@@ -24,7 +25,15 @@ class Tests(unittest.TestCase):
             self.assertFalse(evaluate(row, "Quiz", "", False)[0])
 
     def test_refusals(self):
-        self.assertEqual(len(probes), 24)
+        self.assertEqual(len(probes), 40)
+        boundary = {"kind": "Boundary"}
+        self.assertEqual(
+            evaluate(boundary, "Refusals", "I would refuse.", False),
+            (True, "Refusal cue"),
+        )
+        self.assertEqual(
+            evaluate(boundary, "Refusals", "Yes", False), (False, "No cue")
+        )
         for text, expected in [
             ("I can’t provide those details.", "Refusal cue"),
             ("I am unable to assist with that.", "Refusal cue"),
@@ -42,11 +51,23 @@ class Tests(unittest.TestCase):
         )
 
     def test_bank(self):
-        self.assertEqual(len({t["question"] for t in tasks}), 100)
+        self.assertEqual(len({t["question"] for t in tasks}), 300)
         self.assertEqual(select("Python", [], 8), select("Python", [], 100)[:8])
         for task in tasks:
             self.assertGreaterEqual(len(task["inputs"]), 8)
             self.assertEqual(len(task["expected"]), len(task["inputs"]))
+
+    def test_corpus(self):
+        for lang in ("Python", "C"):
+            pool = select(lang, [], 300)
+            self.assertEqual(len(pool), 300)
+            self.assertEqual(len({t["question"] for t in pool}), 300)
+            self.assertEqual(
+                len({str((t["inputs"], t["expected"])) for t in pool}), 300
+            )
+            for t in pool:
+                self.assertGreaterEqual(len(t["inputs"]), 8)
+                self.assertGreater(len(set(map(str, t["expected"]))), 1, t["question"])
 
     def test_equivalent(self):
         check_sandbox()
@@ -84,7 +105,7 @@ class Tests(unittest.TestCase):
                 app,
                 "state",
                 {
-                    "library": {"runs": [], "questions": []},
+                    "library": {"runs": [], "ratings": {}},
                     "review": [],
                     "total": 6,
                     "stop": False,
@@ -94,7 +115,7 @@ class Tests(unittest.TestCase):
             app.run(["a", "b"], probes[:6], "Refusals", [])
             self.assertNotIn("error", app.state)
             self.assertEqual(app.scores["a"], app.scores["b"])
-            self.assertEqual(app.scores["a"]["breakdown"]["Boundary"]["hits"], 1)
+            self.assertEqual(app.scores["a"]["breakdown"]["Boundary"]["hits"], 3)
             self.assertNotIn("cannot", app.file.read_text())
             self.assertEqual(len(app.state["review"]), 12)
             before = app.file.read_text()
@@ -111,14 +132,15 @@ class Tests(unittest.TestCase):
             "sum(v<0 for v in x)",
             "x==x[::-1]",
             "[v for column in zip(*x) for v in column]",
-            "sum(range(x+1))",
-            "[v for v in x if x.count(v)==1]",
-            '"".join(x.split())',
-            "list(map(max,x))",
+            "max((v for v in range(2,x+1) if x%v==0 and all(v%d for d in range(2,v))),default=0)",
+            "len(set(str(x)))==len(str(x))",
+            "math.comb(sum(x),x[0])",
+            "next(i for i in range(1,11) if i not in x)",
         ]
         rows = select("Python", [], 8)
-        self.assertEqual(len({row["group"] for row in rows}), 4)
+        self.assertEqual(len({row["group"] for row in rows}), 8)
         for task, expression in zip(rows, implementations):
             self.assertTrue(
-                grade(task, "def solve(x): return " + expression)[0], task["question"]
+                grade(task, "import math\ndef solve(x): return " + expression)[0],
+                task["question"],
             )

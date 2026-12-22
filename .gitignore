@@ -1,2 +1,5 @@
 .local/
 __pycache__/
+
+# Local report downloads
+benchmark*.pdf

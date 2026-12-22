@@ -1,0 +1,308 @@
+#Geography
+Which river flows through Paris?|Seine|Rhine|Danube|Loire
+What is the capital of Australia?|Canberra|Sydney|Melbourne|Perth
+Which country contains Kyoto?|Japan|China|Vietnam|South Korea
+Which ocean is the largest?|Pacific|Atlantic|Indian|Arctic
+Which continent contains the Sahara?|Africa|Asia|Europe|Australia
+Which country borders Portugal by land?|Spain|France|Italy|Greece
+Which lake is the largest by surface area among the Great Lakes?|Superior|Erie|Ontario|Michigan
+Which mountain range runs along western South America?|Andes|Alps|Rockies|Himalayas
+Which country contains Machu Picchu?|Peru|Chile|Mexico|Brazil
+Which sea lies between Europe and North Africa?|Mediterranean|Baltic|Red|Black
+What imaginary line divides the northern and southern hemispheres?|Equator|Prime meridian|Tropic of Cancer|Arctic Circle
+The Strait of Gibraltar connects the Mediterranean to which ocean?|Atlantic|Indian|Pacific|Arctic
+Which island is shared by Haiti and the Dominican Republic?|Hispaniola|Cuba|Jamaica|Barbados
+How does a cartographer depict equal elevations?|Contour lines|Wind roses|Meridians|Scale bars
+Where would a traveler encounter the Atacama Desert?|Chile|Morocco|India|Namibia
+What kind of landform is a narrow strip connecting two larger land masses?|Isthmus|Delta|Archipelago|Lagoon
+Which African lake is traditionally considered the main source of the White Nile?|Victoria|Malawi|Chad|Turkana
+What shapes most fjords?|Glaciers|Volcanoes|Sandstorms|Meteorites
+The International Date Line roughly follows which longitude?|180 degrees|0 degrees|60 degrees east|90 degrees west
+Which railway connects Moscow with Vladivostok?|Trans-Siberian|Orient Express|Eurostar|Shinkansen
+On a map at 1:50000, what distance does 2 cm represent?|1 km|10 km|100 m|25 km
+Which two countries share the summit of Everest?|Nepal and China|India and Nepal|Pakistan and China|Bhutan and India
+What is the world's largest island excluding continents?|Greenland|Borneo|Madagascar|New Guinea
+Which European river empties into the Black Sea through a delta in Romania and Ukraine?|Danube|Rhine|Elbe|Po
+Where do the Pampas grasslands extend most extensively?|Argentina|Canada|Sweden|Japan
+Which canal allows ships to avoid sailing around southern Africa between Europe and India?|Suez|Panama|Kiel|Corinth
+What is an oxbow lake formed from?|A cut-off river bend|A coral reef|A volcanic cone|A sand dune
+Which line marks the northernmost possible overhead noon Sun?|Tropic of Cancer|Tropic of Capricorn|Antarctic Circle|Equator
+Which of these countries has no coastline?|Bolivia|Ecuador|Uruguay|Colombia
+What seasonal wind reversal drives much of India's summer rainfall?|Monsoon|Mistral|Chinook|Sirocco
+Which national flag features a maple leaf?|Canada|Austria|New Zealand|Denmark
+The Great Barrier Reef lies off which Australian state?|Queensland|Tasmania|Victoria|Western Australia
+What is the deepest known ocean trench?|Mariana|Java|Peru-Chile|Puerto Rico
+Which African nation surrounds Lesotho?|South Africa|Angola|Kenya|Zambia
+What does population density measure?|People per unit area|Births per year|Median age|Annual migration
+Which biome has permafrost and almost no trees?|Tundra|Savanna|Rainforest|Chaparral
+Which country has both Caribbean and Pacific coasts?|Costa Rica|Paraguay|Argentina|Jamaica
+What distinguishes a tributary from a distributary?|It flows into another stream|It always flows north|It has no source|It splits from the main channel
+Which city spans the Bosporus?|Istanbul|Athens|Cairo|Venice
+Where is the South Pole located?|Antarctica|Greenland|Patagonia|Arctic Ocean
+#Sciences
+Which element has the symbol Fe?|Iron|Fluorine|Gold|Silver
+Which planet is closest to the Sun?|Mercury|Venus|Mars|Earth
+Which organ pumps blood?|Heart|Liver|Lung|Kidney
+What is the SI unit of force?|Newton|Joule|Watt|Pascal
+Which gas dominates Earth's atmosphere?|Nitrogen|Oxygen|Hydrogen|Argon
+What is the atomic number of carbon?|6|12|14|8
+Which particle has a negative charge?|Electron|Proton|Photon|Neutron
+Which vitamin can skin produce in sunlight?|D|A|C|B12
+Which animal is a mammal?|Dolphin|Shark|Tuna|Trout
+Which structure makes proteins in cells?|Ribosome|Lysosome|Vacuole|Cell wall
+Which molecule carries most hereditary information in cells?|DNA|Glucose|Cholesterol|Water
+What process converts liquid directly to gas at the surface below boiling?|Evaporation|Sublimation|Condensation|Fusion
+Why do leaves appear green in sunlight?|Chlorophyll reflects green light|They emit X-rays|They absorb only green|They contain copper metal
+What is the main mineral in limestone?|Calcite|Quartz|Gypsum|Halite
+What does a seismograph record?|Ground motion|Air humidity|Cloud cover|Magnetic north
+Which blood cells transport most oxygen?|Red cells|Platelets|Lymphocytes|Neutrophils
+What distinguishes isotopes of the same element?|Neutron count|Proton count|Element symbol|Periodic table group
+Which planet has the Great Red Spot?|Jupiter|Mars|Neptune|Saturn
+A solution has pH 3 at room temperature. How is it classified?|Acidic|Neutral|Basic|Necessarily saturated
+Which part of a flowering plant becomes the fruit after fertilization?|Ovary|Root|Stamen|Petal
+What is the hardest naturally occurring mineral on the Mohs scale?|Diamond|Corundum|Topaz|Talc
+Which type of rock forms from cooled magma?|Igneous|Sedimentary|Metamorphic|Chalk
+What do fungi and many bacteria do in a food web?|Decompose organic matter|Create sunlight|Produce all oxygen|Prevent decay
+What causes most ocean tides on Earth?|Lunar gravity|Solar wind|Earthquakes|Rainfall
+Which organelle contains the chlorophyll used in plant photosynthesis?|Chloroplast|Nucleus|Mitochondrion|Golgi apparatus
+How many chromosomes are in a typical human body cell with a nucleus?|46|23|44|92
+What is a catalyst's effect on activation energy?|Lowers it|Doubles it|Always removes it entirely|Has no effect
+Which atmospheric layer contains most weather?|Troposphere|Stratosphere|Mesosphere|Thermosphere
+What does a light-year measure?|Distance|Time|Luminosity|Mass
+Which gas do yeast cells release during alcoholic fermentation?|Carbon dioxide|Helium|Oxygen|Nitrogen
+Which body system includes tendons attaching muscles to bones?|Musculoskeletal|Digestive|Respiratory|Endocrine
+How are atoms held together in a covalent bond?|Shared electrons|Shared neutrons|Gravity alone|Magnetic poles
+What is the main reason Earth has seasons?|Axial tilt|Changing lunar phases|Solar eclipses|Ocean salinity
+Which of these animals undergoes complete metamorphosis?|Butterfly|Lizard|Sparrow|Mouse
+What is the chemical formula for ordinary table salt?|NaCl|KCl|NaOH|CaCO3
+What structure controls which substances enter and leave a cell?|Cell membrane|Chromosome|Ribosome|Nucleolus
+A population evolves by natural selection when which traits spread?|Heritable traits improving reproductive success|All acquired injuries|Only the rarest traits|Traits chosen by individuals
+Which tree group typically bears cones instead of flowers?|Conifers|Palms|Oaks|Maples
+What causes a lunar eclipse?|Earth blocks sunlight from reaching the Moon|Moon blocks the Sun from Earth|Clouds cover the Moon|Moon stops rotating
+What is the solvent in a dilute aqueous sugar solution?|Water|Sugar|Carbon|Air
+#History
+When did the Berlin Wall fall?|1989|1945|1991|1961
+Which civilization built the Colosseum?|Roman|Greek|Persian|Egyptian
+Who was the first US president?|Washington|Lincoln|Jefferson|Adams
+When did World War I begin?|1914|1918|1939|1905
+Who was the first person to walk on the Moon?|Neil Armstrong|Buzz Aldrin|Yuri Gagarin|John Glenn
+Which city was buried by Vesuvius in 79 CE?|Pompeii|Athens|Rome|Florence
+Which empire was ruled by Suleiman the Magnificent?|Ottoman|Mongol|Roman|Mughal
+When did the French Revolution begin?|1789|1776|1815|1848
+Where did the Industrial Revolution begin?|Britain|China|USA|Russia
+Which ancient culture is associated with the city of Chichen Itza?|Maya|Inca|Vikings|Romans
+What document did King John seal in 1215?|Magna Carta|Bill of Rights|Treaty of Paris|Domesday Book
+Which ancient writing system used wedge-shaped marks on clay?|Cuneiform|Braille|Morse code|Latin alphabet
+Where did the Renaissance first flourish in Europe?|Italian city-states|Scandinavia|Iceland|Ireland
+Which treaty formally ended war between Germany and the Allies after WWI?|Versailles|Lisbon|Rome|Tordesillas
+What was the main purpose of the Underground Railroad in the United States?|Help enslaved people escape|Transport coal|Move soldiers to Europe|Build subway lines
+Who led the 1930 Salt March in India?|Gandhi|Nehru|Mandela|Tagore
+Which city was the capital of the Byzantine Empire for most of its history?|Constantinople|Alexandria|Athens|Venice
+The Silk Roads primarily linked East Asia to which region in the west?|Mediterranean basin|Australia|Antarctica|Caribbean
+Which event brought the United States into WWII in 1941?|Attack on Pearl Harbor|Fall of Paris|Battle of Britain|D-Day
+The Rosetta Stone helped scholars decipher which script?|Egyptian hieroglyphs|Runes|Mayan glyphs|Linear A
+Where did the first modern Olympic Games take place in 1896?|Athens|London|Paris|Tokyo
+Which invention is Johannes Gutenberg best known for in Europe?|Movable-type printing press|Steam locomotive|Telephone|Compass
+In what century did the Norman conquest of England occur?|11th|9th|13th|15th
+What was the political system of Athens under Pericles famous for?|Direct democracy among citizens|Absolute monarchy|Feudalism|Military dictatorship
+Which country experienced the Meiji Restoration?|Japan|China|Korea|Thailand
+What was Sputnik 1?|First artificial Earth satellite|First lunar rover|First space station|First crewed spacecraft
+Who became South Africa's president after the 1994 multiracial election?|Nelson Mandela|Desmond Tutu|Thabo Mbeki|Steve Biko
+The Hundred Years' War principally involved England and which kingdom?|France|Spain|Denmark|Poland
+What was the primary language of ancient Rome's legal texts?|Latin|Arabic|Sanskrit|German
+Which empire connected its Andean territory with an extensive road network known as Qhapaq Nan?|Inca|Aztec|Khmer|Han
+What economic crisis began with the 1929 stock market crash era?|Great Depression|Oil crisis of 1973|Dot-com collapse|Panic of 1873
+Which city hosted the signing of the UN Charter in 1945?|San Francisco|Geneva|New York|Vienna
+Who led the Haitian Revolution before being captured by French forces in 1802?|Toussaint Louverture|Simon Bolivar|Jose Marti|Benito Juarez
+What did the US Nineteenth Amendment prohibit denying on the basis of sex?|Voting rights|Property ownership|Military service|Citizenship at birth
+What did medieval European guilds typically regulate?|Crafts and trades|Royal succession|Naval warfare|Monasteries
+Which conflict included the Battle of Gettysburg?|American Civil War|War of 1812|American Revolution|Mexican-American War
+Which dynasty built most surviving sections of China's Great Wall?|Ming|Tang|Song|Qing
+What was the name of the ship carrying the Pilgrims to New England in 1620?|Mayflower|Endeavour|Beagle|Victoria
+Which Cold War alliance was founded in 1949?|NATO|Warsaw Pact|League of Nations|European Union
+Which explorer's expedition completed the first circumnavigation in 1522?|Magellan's|Columbus's|Cook's|Vasco da Gama's
+#Computer science
+Which protocol resolves domain names to IP addresses?|DNS|SSH|SMTP|FTP
+Which data structure uses FIFO order?|Queue|Stack|Set|Heap
+Which language is primarily used to query relational databases?|SQL|HTML|CSS|XML
+How many bits are in a byte on modern PCs?|8|16|4|32
+What does HTTP status 404 mean?|Not Found|Forbidden|OK|Bad Request
+Which number is binary 1011 in decimal?|11|13|10|9
+Which component loses its contents when power is removed?|DRAM|SSD|ROM|DVD
+What is the worst-case time complexity of binary search on a sorted array?|O(log n)|O(n)|O(1)|O(n²)
+Which Git command copies a remote repository locally?|clone|push|add|commit
+Which Python type is immutable?|tuple|list|dict|set
+Which traversal visits an unweighted graph by increasing distance from a start node?|Breadth-first|Depth-first|Inorder|Postorder
+What does a compiler generally translate?|Source code into target code|Pixels into sound|RAM into disk space|URLs into domain names
+What is the result of bitwise AND on 1100 and 1010?|1000|1110|0110|0011
+Which component schedules processes in an operating system?|Kernel scheduler|Linker|Shell prompt|Text editor
+What is a primary key used for in a database table?|Uniquely identifying rows|Encrypting columns|Ordering every query|Compressing images
+Which file format typically stores lossless raster graphics with transparency?|PNG|JPEG|MP3|CSV
+What does a recursive function need to terminate normally?|A reachable base case|A global variable|Two parameters|A thread pool
+In a rooted tree, what is a node with no children called?|Leaf|Edge|Parent|Cycle
+Which network device forwards packets between IP networks?|Router|Repeater|Passive hub|Monitor
+What does UTF-8 encode?|Unicode text|Video frames|Audio samples|Disk partitions
+Which sorting algorithm repeatedly merges sorted subsequences?|Merge sort|Selection sort|Bubble sort|Heap sort
+What operation does a stack perform on its most recently pushed item?|Pop|Enqueue|Append to tail|Broadcast
+What prevents concurrent access to a critical section by multiple threads?|Mutex|Array|Compiler flag|Cache line
+What does a dangling pointer refer to?|An object whose lifetime ended|A string literal only|An allocated array always|A function argument always
+Which HTML element defines a hyperlink with an href attribute?|a|p|div|span
+In CSS, which selector matches the id main?|#main|.main|main|*main
+Which HTTP method conventionally retrieves a resource without changing it?|GET|POST|DELETE|PATCH
+What is the purpose of database normalization?|Reduce redundancy and anomalies|Increase duplicate records|Remove all constraints|Sort by date
+How many different values can an unsigned 8-bit integer represent?|256|255|128|512
+What is the defining property of a pure function?|Same inputs give the same output with no side effects|Always returns zero|Runs on one CPU only|Has no arguments
+Which storage structure maps keys to values using a hash function?|Hash table|Linked list|Stack|Ring buffer
+What is garbage collection intended to reclaim?|Unreachable memory|Unused CPU cycles|Network bandwidth|Screen pixels
+What does a unit test usually check?|An individual component|An entire data center|Only user interviews|The compiler version
+Which Boolean gate returns true exactly when its two inputs differ?|XOR|AND|NOR|XNOR
+What is a race condition?|Behavior depends on timing of concurrent operations|A syntax error|A sorting technique|A missing header
+Which notation represents a JSON array?|[1,2]|(1,2)|<1,2>|1:2
+What is a cache hit?|Requested data found in cache|A forced restart|A disk error|A memory leak
+Which database operation combines rows from related tables?|JOIN|DROP|TRUNCATE|COMMIT
+What is the main role of a GPU in graphics rendering?|Parallel computation on many data elements|Permanent file storage|Receiving keyboard input|Scheduling DNS requests
+What makes a linked list different from a contiguous array?|Elements connect through references|Only integers are permitted|It requires sorted values|It has fixed capacity
+#Culture
+Who wrote Hamlet?|Shakespeare|Dickens|Milton|Austen
+Who painted Guernica?|Picasso|Monet|Dali|Goya
+Which instrument has 88 keys in its standard modern form?|Piano|Violin|Flute|Cello
+Which dystopian novel features the surveillance figure Big Brother?|1984|Brave New World|Fahrenheit 451|The Time Machine
+Which language is primarily spoken in Brazil?|Portuguese|Spanish|French|Italian
+Who composed The Four Seasons?|Vivaldi|Mozart|Bach|Chopin
+Which city hosts the Louvre?|Paris|Madrid|London|Rome
+Which sport uses a shuttlecock?|Badminton|Tennis|Cricket|Golf
+Who wrote Frankenstein?|Mary Shelley|Jane Austen|Emily Bronte|Virginia Woolf
+Which art movement is associated with Claude Monet?|Impressionism|Cubism|Surrealism|Pop art
+Which literary genre typically features an investigator solving a crime?|Detective fiction|Pastoral poetry|Memoir|Travel guide
+The Japanese art of folding paper is known as what?|Origami|Ikebana|Kabuki|Kintsugi
+Which architectural style is known for flying buttresses and pointed arches?|Gothic|Bauhaus|Brutalist|Neoclassical
+What does allegro indicate in a musical score?|A fast tempo|Silence|A lower pitch|Gradual softening
+What is the traditional number of lines in a sonnet?|14|12|16|20
+Which mythical Greek hero faced the Minotaur?|Theseus|Achilles|Orpheus|Perseus
+Where did tango develop around the Rio de la Plata?|Argentina and Uruguay|Spain and France|Cuba and Jamaica|Peru and Chile
+Which artist is associated with melting clocks in The Persistence of Memory?|Salvador Dali|Paul Klee|Vincent van Gogh|Andy Warhol
+Which festival is widely known as the Hindu festival of lights?|Diwali|Holi|Vesak|Nowruz
+In chess, which piece can jump over others in an L shape?|Knight|Bishop|Rook|Queen
+What is the main ingredient in traditional hummus?|Chickpeas|Potatoes|Lentils|Rice
+What medium is used to paint a true fresco?|Pigment on wet plaster|Oil on canvas|Ink on glass|Wax on silk
+Which city is closely associated with the early development of jazz?|New Orleans|Seattle|Denver|Boston
+What does a cinematographer primarily oversee?|Photography and lighting|Costumes|Music licensing|Casting
+Which epic features Odysseus trying to return to Ithaca?|Odyssey|Iliad|Aeneid|Beowulf
+Which orchestra section includes the oboe?|Woodwinds|Strings|Brass|Percussion
+What does chiaroscuro emphasize in visual art?|Contrast of light and dark|Repetition of circles|Use of gold leaf|Flat color alone
+Who directed the animated feature Spirited Away?|Hayao Miyazaki|Akira Kurosawa|Satoshi Kon|Isao Takahata
+Which dance is performed en pointe using special shoes?|Ballet|Tap|Salsa|Flamenco
+Which civilization developed the classical Sanskrit theatre tradition?|Ancient India|Ancient Rome|Ancient Egypt|Ancient Greece
+What is a diptych?|A work in two panels|A six-line poem|A stone column|A four-part song
+What is the name of the fictional detective who lives at 221B Baker Street?|Sherlock Holmes|Hercule Poirot|Philip Marlowe|Sam Spade
+Which percussion instrument consists of tuned wooden bars struck with mallets?|Xylophone|Triangle|Snare drum|Cymbal
+Which tradition marks the end of Ramadan?|Eid al-Fitr|Passover|Advent|Vesak
+Where are the moai statues of Rapa Nui located?|Easter Island|Bali|Tahiti|Crete
+What is the meaning of a cappella in singing?|Without instrumental accompaniment|Only in a cathedral|At very low volume|With a full orchestra
+Which museum houses the original marble David by Michelangelo in Florence?|Accademia Gallery|Prado|British Museum|Uffizi
+Which novel opens with the words Call me Ishmael?|Moby-Dick|Dracula|Jane Eyre|Treasure Island
+What is the principal material in traditional stained-glass windows?|Colored glass|Painted cloth|Polished steel|Glazed paper
+What does a soliloquy reveal in a play?|A character’s private thoughts|The intermission length|The ticket price|Stage lighting specifications
+#Physics
+A 10 watt lamp runs for 6 seconds. How much energy does it consume?|60 joules|16 joules|4 joules|600 joules
+Which wave cannot travel through a vacuum?|Sound|Visible light|Radio|X-rays
+What is the speed of light in vacuum approximately?|300000 km/s|300 km/s|3000 km/s|30000 km/s
+What is the acceleration of a body under zero net force in an inertial frame?|Zero|Infinite|Always positive|Always negative
+Which quantity equals mass times velocity in classical mechanics?|Momentum|Force|Power|Work
+Which instrument measures electric current?|Ammeter|Voltmeter|Barometer|Thermometer
+What happens to kinetic energy if speed doubles at constant mass in classical mechanics?|It quadruples|It doubles|It halves|It stays constant
+Which lens converges parallel rays in air?|Convex glass lens|Concave glass lens|Flat glass plate|Diverging lens
+What is the resistance of a resistor carrying 2 A at 12 V?|6 ohms|24 ohms|14 ohms|10 ohms
+Which quantity is measured in hertz?|Frequency|Wavelength|Amplitude|Period
+A 20 N force moves an object 3 m in its direction. How much work is done?|60 J|23 J|17 J|6 J
+What changes when light enters glass from air at normal incidence?|Speed|Frequency|Photon energy|Direction of the ray
+Which heat transfer mechanism works across empty space?|Radiation|Conduction|Convection|Diffusion of hot gas
+How does gravitational attraction change when separation doubles for two point masses?|Falls to one quarter|Falls to one half|Doubles|Stays fixed
+What is the pressure from a normal force of 100 N on 2 square meters?|50 Pa|200 Pa|98 Pa|102 Pa
+Which law explains recoil when a rocket ejects gas?|Conservation of momentum|Ohm's law|Snell's law|Boyle's law
+How long is one cycle of a 50 Hz oscillation?|20 ms|50 ms|2 s|5 ms
+What is the equivalent resistance of two 10 ohm resistors connected in parallel?|5 ohms|20 ohms|10 ohms|100 ohms
+Which phenomenon makes an approaching siren sound higher in pitch?|Doppler effect|Diffraction|Polarization|Dispersion
+Which quantity is a scalar?|Temperature|Velocity|Acceleration|Displacement
+What provides the centripetal force for an ideal satellite in circular orbit?|Gravity|Air resistance|Magnetic repulsion|Solar radiation alone
+In an isolated system, which quantity can never decrease according to the second law of thermodynamics?|Entropy|Pressure|Volume|Temperature
+What is the restoring force of a spring stretched 0.1 m with stiffness 200 N/m in magnitude?|20 N|2 N|2000 N|0.5 N
+Which color has the longest wavelength in visible light?|Red|Blue|Violet|Green
+What does a transformer need in its core to induce a secondary voltage?|Changing magnetic flux|Constant temperature|Static electric charge|Uniform mass density
+Which subatomic particles form a helium-4 nucleus?|Two protons and two neutrons|Four electrons|One proton and three electrons|Four neutrons
+What happens at the critical angle for light leaving glass into air?|Refracted ray runs along the boundary|All light stops|Frequency doubles|The angle of reflection becomes zero
+Which ideal gas variable is proportional to absolute temperature at fixed volume and particle count?|Pressure|Molar mass|Density|Particle count
+What is the buoyant force on a fully immersed body equal to?|Weight of displaced fluid|Volume of the body|Mass of the container|Surface area alone
+In a perfect vacuum near Earth, which falls faster from rest at the same height?|Neither, they fall equally|A heavy stone|A feather|The warmer object
+What property of a wave is demonstrated by two-slit interference?|Superposition|Friction|Viscosity|Inertia
+Which device stores energy in an electric field between conductors?|Capacitor|Fuse|Inductor|Resistive heater
+What happens to the period of a small-angle pendulum if its length quadruples?|It doubles|It quadruples|It halves|It stays constant
+Which process powers main-sequence stars?|Nuclear fusion|Chemical combustion|Nuclear fission of uranium|Electrical resistance
+What percentage of a radioactive sample remains undecayed after three half-lives on average?|12.5%|25%|33.3%|6.25%
+A car travels 90 km in 1.5 hours. What is its average speed?|60 km/h|135 km/h|45 km/h|75 km/h
+What is the charge of a photon?|Zero|Positive elementary charge|Negative elementary charge|Twice the proton charge
+What is conserved in an elastic collision in addition to total momentum?|Total kinetic energy|Each individual velocity|Distance between objects|Each object's momentum
+Where is the speed of an ideal swinging pendulum greatest?|Lowest point|Left turning point|Right turning point|Same everywhere
+How does the energy of a photon depend on frequency?|Directly proportional|Inversely proportional|Independent|Proportional to its square
+#Mathematics
+Solve 3x + 7 = 22.|5|6|7|9
+What is the area of a triangle of base 12 and perpendicular height 5?|30|60|17|34
+How many degrees are in each interior angle of a regular hexagon?|120|60|90|135
+What is the derivative of x cubed at x = 2?|12|8|6|3
+What is the definite integral of 2x from 0 to 3?|9|3|6|18
+A fair die is rolled. What is the probability of a prime number?|1/2|1/3|2/3|1/6
+Which fraction equals 0.375?|3/8|3/5|5/8|7/20
+Find the next term of a geometric progression starting 2, 6, 18.|54|36|24|72
+What is the median of 9, 1, 4, 20, 3?|4|3|9|7.4
+What is the least common multiple of 12 and 18?|36|6|72|216
+Which real number is log base 2 of 32?|5|4|6|16
+A right triangle has legs 8 and 15. Find its hypotenuse.|17|23|13|19
+What is 15% of 240?|36|24|30|48
+Which expression expands to x² - 9?|(x-3)(x+3)|(x-3)²|(x+3)²|x(x-9)
+How many distinct ways can 5 different books be arranged on a shelf?|120|25|60|10
+What is the slope of a line through (1,2) and (4,8)?|2|3|6|1/2
+What is the determinant of the matrix with rows (2,3) and (1,4)?|5|11|8|-5
+Which value equals sin(30 degrees)?|1/2|1|0|Square root of 3 over 2
+How many subsets does a set with four elements have?|16|8|4|24
+A cylinder has radius 3 and height 4. What is its volume?|36π|12π|24π|48π
+What is the remainder when 47 is divided by 6?|5|7|1|3
+Which number is irrational?|Square root of 2|22/7|0.125|Square root of 81
+What is the sum of the first ten positive integers?|55|45|50|100
+If f(x) = 2x and g(x) = x+3, what is f(g(4))?|14|11|10|16
+What is the dot product of (2,-1) and (3,4)?|2|10|-2|7
+A price rises by 20% and then falls by 20%. What is the net change?|4% decrease|No change|4% increase|8% decrease
+Which point lies on the unit circle centered at the origin?|(0.6,0.8)|(1,1)|(0,0)|(0.5,0.5)
+A class of 10 students averages 70 points and another 20 average 85. What is the combined mean?|80|77.5|75|82.5
+How many positive real roots does x² + 1 = 0 have?|0|1|2|Infinitely many
+What is the coefficient of x² in (1+x) to the fourth power?|6|4|8|12
+#Logic
+All ravens in a park are tagged. A bird there has no tag. What follows?|It is not a raven|It is a raven|It cannot fly|It is young
+A is taller than B and B is taller than C. Who is shortest?|C|B|A|Cannot tell
+Which statement is the negation of 'Everyone arrived'?|At least one person did not arrive|Nobody arrived|Exactly one arrived|Everyone arrived late
+You face north, turn right twice, then left once. Which way do you face?|East|West|North|South
+How many handshakes occur if each of six people shakes every other hand once?|15|30|12|36
+A drawer contains only black and white socks. How many must you draw blindly to guarantee a matching color pair?|3|2|4|5
+If today is Friday, what weekday will it be 100 days from today?|Sunday|Saturday|Monday|Thursday
+A runner passes the person in second place. What position does the runner now hold?|Second|First|Third|Last
+A bat and ball cost 110 cents together. The bat costs 100 cents more. How much is the ball?|5 cents|10 cents|15 cents|1 cent
+Some poets are teachers. All teachers read. Which conclusion must hold?|Some poets read|All poets teach|All readers teach|No poets read
+Which connective is false only when both inputs are true?|NAND|AND|OR|XOR
+A clock shows 3:00. What is the smaller angle between the hands?|90 degrees|0 degrees|60 degrees|120 degrees
+If it rains the ground is wet. The ground is wet. Can we infer rain from this alone?|No, other causes are possible|Yes, necessarily|Rain is impossible|The premises contradict
+In a line of 13 people, Kim is fifth from the front. What position is Kim from the back?|Ninth|Eighth|Seventh|Tenth
+Three boxes are labeled apples, oranges and mixed. Every label is wrong. Which box should you sample once to identify all contents?|Mixed label|Apples label|Oranges label|Any box works
+How many cuts are required to split a straight rope into seven pieces without folding or stacking?|6|7|8|5
+Exactly one of P and Q is true. If P is false, what is Q?|True|False|Either|Undefined
+Which of these is a contradiction?|P and not P|P or not P|P implies P|P and P
+A square sheet is folded in half twice. One hole is punched through four layers away from folds. How many holes after unfolding?|4|2|8|1
+If A must precede B and C must precede A, which ordering is valid?|CAB|ABC|BCA|ACB
+Five identical machines make five parts in five minutes. How long do 100 such machines take to make 100 parts working together?|5 minutes|100 minutes|20 minutes|1 minute
+One of eight identical-looking coins is heavier. Minimum balance weighings to guarantee finding it?|2|1|3|4
+If exactly two of three switches are on, how many possible settings are there?|3|2|6|8
+Two fathers and two sons share three apples, one per person. What is the fewest people needed?|3|4|2|5
+A cube painted on every face is cut into 27 equal cubes. How many have exactly two painted faces?|12|8|6|1
+Which formula is equivalent to NOT (A OR B)?|NOT A AND NOT B|NOT A OR NOT B|A AND B|A OR B
+A snail climbs 3 m each day and slips 2 m each night. On which day does it first reach the top of a 10 m pole?|8|9|10|7
+A route has four stops A, B, C, D. Travel is possible only A to B, B to C and C to D. Can you reach A from D?|No|Yes in one step|Yes in two steps|Yes in three steps
+How many people guarantee that two share a birth month?|13|12|24|11
+A password consists of two different letters chosen from A, B and C in order. How many possibilities?|6|3|9|8
