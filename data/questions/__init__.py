@@ -1,17 +1,31 @@
-"""Benchmark definitions. Share comparable exercises across the two runtimes."""
+"""Load benchmark data from UTF-8 JSON files next to this module."""
 
-from .algorithms import shared
-from .c_extra import extra
-from .foundations import tasks as foundations
+import json
+from pathlib import Path
 
-tasks = foundations + shared
-exercises = []
-for task in tasks + extra:
-    if task["group"] == "Matrices" or not all(
-        isinstance(y, int) and abs(y) < 2**31 for y in task["expected"]
-    ):
-        continue
-    args = {int: "int x", list: "int *x, int n", str: "const char *x"}[
-        type(task["inputs"][0])
-    ]
-    exercises.append({**task, "signature": f"int solve({args})"})
+
+def load(filename):
+    return json.loads(Path(__file__).with_name(filename).read_text(encoding="utf-8"))
+
+
+def programming():
+    python, c = [], []
+    for index, row in enumerate(load("programming.json"), 1):
+        languages = row.pop("languages")
+        if (
+            not languages
+            or not set(languages) <= {"Python", "C"}
+            or not row["inputs"]
+            or len(row["inputs"]) != len(row["expected"])
+        ):
+            raise ValueError(f"Invalid programming.json exercise #{index}")
+        if "Python" in languages:
+            python.append({k: v for k, v in row.items() if k != "signature"})
+        if "C" in languages:
+            if not row.get("signature"):
+                raise ValueError(f"Missing C signature in programming.json #{index}")
+            c.append(row)
+    return python, c
+
+
+tasks, exercises = programming()

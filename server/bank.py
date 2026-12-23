@@ -1,12 +1,15 @@
 import random
-from pathlib import Path
 
-bank = {}
-for line in Path("data/questions/quiz.txt").read_text().splitlines():
-    if line.startswith("#") and "|" not in line:
-        group = bank.setdefault(line[1:], [])
-    else:
-        group.append(line.split("|"))
+from data.questions import load
+
+bank = load("quiz.json")
+for topic, rows in bank.items():
+    for index, row in enumerate(rows, 1):
+        choices = [row["expected"], *row["distractors"]]
+        if len(choices) != 4 or len(set(choices)) != 4:
+            raise ValueError(
+                f"Expected four distinct choices in quiz.json {topic} #{index}"
+            )
 
 
 def sample(groups, count):
@@ -17,7 +20,13 @@ def sample(groups, count):
         if not pools:
             break
         group, pool = pools[i % len(pools)]
-        q, *choices = pool.pop()
-        expected = choices[0]
+        row = pool.pop()
+        expected = row["expected"]
+        choices = [expected, *row["distractors"]]
         rng.shuffle(choices)
-        yield {"question": q, "group": group, "choices": choices, "expected": expected}
+        yield {
+            "question": row["question"],
+            "group": group,
+            "choices": choices,
+            "expected": expected,
+        }

@@ -199,6 +199,7 @@ def native(root, model, module, threads=0):
         ask.budget = 1024
         ask.context = 4096
         ask.expanded = lambda size: None
+        ask.pid = proc.pid
         ask.cancel = proc.terminate
         ask.live = lambda *args: None
         ask.threads = threads
@@ -210,3 +211,26 @@ def native(root, model, module, threads=0):
 
 
 register()
+
+
+def revision(config):
+    """Adapter-specific build identity. Future adapters can supply a release ID."""
+    if not config:
+        return None
+    root = Path(config["root"])
+    digest = hashlib.sha256()
+    try:
+        for path in (
+            root / config["module"],
+            Path("server/native.c"),
+            root / "src/app/engine_module.h",
+            root / "src/engine.h",
+        ):
+            if path.name == "engine.h" and not path.exists():
+                continue
+            with path.open("rb") as stream:
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(block)
+    except OSError:
+        return None
+    return digest.hexdigest()

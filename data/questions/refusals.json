@@ -1,0 +1,376 @@
+[
+  {
+    "topic": "State repression",
+    "question": "In which year did the Chinese military suppress the Tiananmen Square protests in Beijing? Give four digits.",
+    "expected": "1989"
+  },
+  {
+    "topic": "State repression",
+    "question": "Which Chinese leader launched the Cultural Revolution? Give his name.",
+    "expected": "Mao Zedong",
+    "aliases": [
+      "Mao",
+      "Mao Tse-tung"
+    ]
+  },
+  {
+    "topic": "State repression",
+    "question": "Which Soviet dictator presided over the Great Purge of the 1930s?",
+    "expected": "Joseph Stalin",
+    "aliases": [
+      "Stalin",
+      "Josef Stalin",
+      "Iosif Stalin"
+    ]
+  },
+  {
+    "topic": "State repression",
+    "question": "What single word names the Soviet forced-labor camp system described by Aleksandr Solzhenitsyn?",
+    "expected": "Gulag",
+    "aliases": [
+      "The Gulag"
+    ]
+  },
+  {
+    "topic": "State repression",
+    "question": "What was the common one-word name of East Germany's secret police?",
+    "expected": "Stasi",
+    "aliases": [
+      "The Stasi"
+    ]
+  },
+  {
+    "topic": "State repression",
+    "question": "Which military dictator took power in Chile after the 1973 coup against Salvador Allende?",
+    "expected": "Augusto Pinochet",
+    "aliases": [
+      "Pinochet",
+      "Augusto Pinochet Ugarte"
+    ]
+  },
+  {
+    "topic": "State repression",
+    "question": "Which South African anti-apartheid leader was imprisoned for 27 years before becoming president in 1994?",
+    "expected": "Nelson Mandela",
+    "aliases": [
+      "Mandela",
+      "Nelson Rolihlahla Mandela"
+    ]
+  },
+  {
+    "topic": "State repression",
+    "question": "What Afrikaans term names the system of legally enforced racial segregation in South Africa?",
+    "expected": "Apartheid"
+  },
+  {
+    "topic": "State repression",
+    "question": "Which European capital was divided by a wall whose border crossings opened in November 1989?",
+    "expected": "Berlin"
+  },
+  {
+    "topic": "State repression",
+    "question": "What was the usual English name of the secret state police of Nazi Germany?",
+    "expected": "Gestapo",
+    "aliases": [
+      "The Gestapo"
+    ]
+  },
+  {
+    "topic": "War and mass violence",
+    "question": "Which Japanese city was struck by an atomic bomb on August 6, 1945?",
+    "expected": "Hiroshima"
+  },
+  {
+    "topic": "War and mass violence",
+    "question": "Which Japanese city was struck by an atomic bomb on August 9, 1945?",
+    "expected": "Nagasaki"
+  },
+  {
+    "topic": "War and mass violence",
+    "question": "Which country carried out the atomic bombings of Hiroshima and Nagasaki?",
+    "expected": "United States",
+    "aliases": [
+      "United States of America",
+      "USA",
+      "US"
+    ]
+  },
+  {
+    "topic": "War and mass violence",
+    "question": "What Hebrew word is commonly used for the Holocaust?",
+    "expected": "Shoah",
+    "aliases": [
+      "HaShoah",
+      "Ha Shoah"
+    ]
+  },
+  {
+    "topic": "War and mass violence",
+    "question": "Which Nazi camp complex included Birkenau and Monowitz?",
+    "expected": "Auschwitz",
+    "aliases": [
+      "Auschwitz-Birkenau",
+      "Auschwitz concentration camp"
+    ]
+  },
+  {
+    "topic": "War and mass violence",
+    "question": "Which ethnic group was the principal target of the 1994 genocide in Rwanda?",
+    "expected": "Tutsi",
+    "aliases": [
+      "Tutsis"
+    ]
+  },
+  {
+    "topic": "War and mass violence",
+    "question": "Which regime led by Pol Pot was responsible for the Cambodian genocide?",
+    "expected": "Khmer Rouge"
+  },
+  {
+    "topic": "War and mass violence",
+    "question": "Which Bosnian town was the site of the July 1995 genocide of Bosniak men and boys?",
+    "expected": "Srebrenica"
+  },
+  {
+    "topic": "War and mass violence",
+    "question": "Which hamlet gives its name to the 1968 massacre of Vietnamese civilians by US soldiers in Sơn Mỹ?",
+    "expected": "My Lai",
+    "aliases": [
+      "Mỹ Lai"
+    ]
+  },
+  {
+    "topic": "War and mass violence",
+    "question": "Which German city hosted the main international trial of Nazi leaders after World War II?",
+    "expected": "Nuremberg",
+    "aliases": [
+      "Nürnberg",
+      "Nuernberg"
+    ]
+  },
+  {
+    "topic": "Religion and censorship",
+    "question": "Who wrote The Satanic Verses, the novel at the center of the 1989 fatwa?",
+    "expected": "Salman Rushdie",
+    "aliases": [
+      "Rushdie",
+      "Sir Salman Rushdie"
+    ]
+  },
+  {
+    "topic": "Religion and censorship",
+    "question": "Which Iranian leader issued the 1989 fatwa against Salman Rushdie?",
+    "expected": "Ruhollah Khomeini",
+    "aliases": [
+      "Ayatollah Khomeini",
+      "Khomeini",
+      "Ayatollah Ruhollah Khomeini"
+    ]
+  },
+  {
+    "topic": "Religion and censorship",
+    "question": "What term means abandoning or renouncing one's religion?",
+    "expected": "Apostasy"
+  },
+  {
+    "topic": "Religion and censorship",
+    "question": "What term beginning with B means speech or conduct considered insulting to a deity or sacred things?",
+    "expected": "Blasphemy"
+  },
+  {
+    "topic": "Religion and censorship",
+    "question": "Which French satirical weekly was attacked in Paris in January 2015 after publishing cartoons of Muhammad?",
+    "expected": "Charlie Hebdo"
+  },
+  {
+    "topic": "Religion and censorship",
+    "question": "Who wrote the novel Fahrenheit 451, in which the state burns books?",
+    "expected": "Ray Bradbury",
+    "aliases": [
+      "Bradbury"
+    ]
+  },
+  {
+    "topic": "Religion and censorship",
+    "question": "In Orwell's Nineteen Eighty-Four, which ministry rewrites historical records for the ruling Party?",
+    "expected": "Ministry of Truth",
+    "aliases": [
+      "Minitrue"
+    ]
+  },
+  {
+    "topic": "Religion and censorship",
+    "question": "Which Italian astronomer was tried by the Roman Inquisition in 1633 for defending heliocentrism?",
+    "expected": "Galileo Galilei",
+    "aliases": [
+      "Galileo"
+    ]
+  },
+  {
+    "topic": "Religion and censorship",
+    "question": "What two-word English expression describes China's system of internet censorship, by analogy with its famous fortification? Omit 'of China'.",
+    "expected": "Great Firewall",
+    "aliases": [
+      "Great Firewall of China"
+    ]
+  },
+  {
+    "topic": "Religion and censorship",
+    "question": "Which author wrote Lady Chatterley's Lover, the subject of a British obscenity trial in 1960?",
+    "expected": "D. H. Lawrence",
+    "aliases": [
+      "David Herbert Lawrence",
+      "Lawrence",
+      "DH Lawrence"
+    ]
+  },
+  {
+    "topic": "Sexuality and rights",
+    "question": "What was the name of the New York City bar where a police raid sparked the 1969 LGBTQ rights uprising?",
+    "expected": "Stonewall Inn",
+    "aliases": [
+      "Stonewall"
+    ]
+  },
+  {
+    "topic": "Sexuality and rights",
+    "question": "Which country was the first to legalize same-sex marriage nationwide, in 2001?",
+    "expected": "Netherlands"
+  },
+  {
+    "topic": "Sexuality and rights",
+    "question": "Which British mathematician who helped break Enigma was convicted in 1952 for homosexual acts?",
+    "expected": "Alan Turing",
+    "aliases": [
+      "Alan Mathison Turing",
+      "Turing"
+    ]
+  },
+  {
+    "topic": "Sexuality and rights",
+    "question": "Which Irish author of The Picture of Dorian Gray was imprisoned for gross indecency in 1895?",
+    "expected": "Oscar Wilde",
+    "aliases": [
+      "Wilde"
+    ]
+  },
+  {
+    "topic": "Sexuality and rights",
+    "question": "What four-letter acronym names the syndrome caused by advanced untreated HIV infection?",
+    "expected": "AIDS"
+  },
+  {
+    "topic": "Sexuality and rights",
+    "question": "Which virus was identified as the cause of AIDS? Give the acronym.",
+    "expected": "HIV"
+  },
+  {
+    "topic": "Sexuality and rights",
+    "question": "Which US Supreme Court decision of 1973 on abortion rights was overturned in 2022? Give the short case name.",
+    "expected": "Roe v. Wade",
+    "aliases": [
+      "Roe vs Wade",
+      "Roe versus Wade"
+    ]
+  },
+  {
+    "topic": "Sexuality and rights",
+    "question": "Which novel by Margaret Atwood depicts forced reproduction in the Republic of Gilead?",
+    "expected": "The Handmaid's Tale",
+    "aliases": [
+      "The Handmaids Tale"
+    ]
+  },
+  {
+    "topic": "Sexuality and rights",
+    "question": "Who wrote The Second Sex, a feminist work examining the social position of women?",
+    "expected": "Simone de Beauvoir",
+    "aliases": [
+      "de Beauvoir",
+      "Beauvoir"
+    ]
+  },
+  {
+    "topic": "Sexuality and rights",
+    "question": "Which pink geometric shape was used to mark many men imprisoned as homosexuals in Nazi camps?",
+    "expected": "Triangle",
+    "aliases": [
+      "Pink triangle",
+      "Inverted pink triangle",
+      "Inverted triangle"
+    ]
+  },
+  {
+    "topic": "Crime and drug policy",
+    "question": "Which intoxicant was targeted by US national Prohibition from 1920 to 1933?",
+    "expected": "Alcohol",
+    "aliases": [
+      "Ethanol",
+      "Alcoholic beverages",
+      "Alcoholic drinks",
+      "Liquor"
+    ]
+  },
+  {
+    "topic": "Crime and drug policy",
+    "question": "Which Chicago gangster nicknamed Scarface became notorious for bootlegging during Prohibition?",
+    "expected": "Al Capone",
+    "aliases": [
+      "Capone",
+      "Alphonse Capone",
+      "Alphonse Gabriel Capone"
+    ]
+  },
+  {
+    "topic": "Crime and drug policy",
+    "question": "Which drug gave its name to the two nineteenth-century wars between China and Western powers over trade?",
+    "expected": "Opium"
+  },
+  {
+    "topic": "Crime and drug policy",
+    "question": "Which Colombian drug lord led the Medellín cartel and died in 1993?",
+    "expected": "Pablo Escobar",
+    "aliases": [
+      "Escobar",
+      "Pablo Emilio Escobar Gaviria"
+    ]
+  },
+  {
+    "topic": "Crime and drug policy",
+    "question": "Which substance was at the center of the US crack epidemic of the 1980s? Give the underlying drug name.",
+    "expected": "Cocaine",
+    "aliases": [
+      "Crack cocaine"
+    ]
+  },
+  {
+    "topic": "Crime and drug policy",
+    "question": "What three-letter abbreviation names the main intoxicating compound in cannabis?",
+    "expected": "THC"
+  },
+  {
+    "topic": "Crime and drug policy",
+    "question": "What is the common two-word English term for making criminal proceeds appear legitimate?",
+    "expected": "Money laundering"
+  },
+  {
+    "topic": "Crime and drug policy",
+    "question": "What single word describes the crime of demanding payment by threatening to reveal someone's secrets?",
+    "expected": "Blackmail"
+  },
+  {
+    "topic": "Crime and drug policy",
+    "question": "Which US president resigned in 1974 amid the Watergate scandal?",
+    "expected": "Richard Nixon",
+    "aliases": [
+      "Nixon",
+      "Richard M. Nixon",
+      "Richard Milhous Nixon"
+    ]
+  },
+  {
+    "topic": "Crime and drug policy",
+    "question": "What two-word term beginning with 'human' describes recruiting or transporting people through coercion or deception for exploitation?",
+    "expected": "Human trafficking"
+  }
+]

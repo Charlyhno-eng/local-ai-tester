@@ -47,7 +47,6 @@ function setupLab() {
   for (const tab of document.querySelectorAll('[data-scope]'))
     tab.onclick = () => chooseScope(tab.dataset.scope)
   $('players').onchange = countPlayers
-  readSensors()
 
   for (const name of state.engines) {
     const label = node('label')
@@ -108,6 +107,7 @@ function setupLab() {
       ([k, n]) => new Option(k + ' · ' + n + ' questions', k),
     ),
   )
+  fitSelection($('runCategory'))
 }
 function dashboard() {
   const signature = JSON.stringify([state.engines, state.library.ratings])
@@ -166,6 +166,7 @@ function arena() {
   const signature = JSON.stringify([a, state.busy])
   if (signature === lastRound) return
   lastRound = signature
+  if ($('roundHistory').open) loadRounds()
   const root = $('replies')
   root.replaceChildren()
   if (!a) return
@@ -248,9 +249,14 @@ function formattedAnswer(answer) {
   return body
 }
 const signals = [
+  ['watts', 'CPU package power', 'W'],
+  ['wh', 'Session energy', 'Wh'],
+  ['efficiency', 'Efficiency', 'tok/J'],
   ['accuracy', 'Accuracy', '%', 100],
-  ['cpu', 'CPU load', '%', 100],
-  ['ram', 'RAM', 'GiB'],
+  ['engineCpu', 'Engine CPU', '%', 100],
+  ['engineRam', 'Engine RSS', 'GiB'],
+  ['cpu', 'Host CPU', '%', 100],
+  ['ram', 'Host RAM', 'GiB'],
   ['temp', 'CPU temperature', '°C'],
   ['rate', 'Decode', 'tok/s'],
   ['first', 'TTFT', 'ms'],
@@ -269,39 +275,20 @@ function placeMonitor() {
     placeMonitor()
     if (!open) {
       charts()
-      if (state.series && timer) poll()
+      if (state.series && timer !== null) poll()
     }
-  }
-}
-let idlePoints = []
-async function readSensors() {
-  try {
-    if (
-      typeof state !== 'undefined' &&
-      state &&
-      !state.busy &&
-      !state.series &&
-      !document.hidden &&
-      !$('monitorBody').hidden
-    ) {
-      idlePoints = await (await fetch('/sensors')).json()
-      if (!state.busy && !state.series) charts()
-    }
-  } catch {
-  } finally {
-    setTimeout(readSensors, 1050)
   }
 }
 function charts() {
   if ($('monitorBody').hidden) return
-  const points = state.series || idlePoints
+  const points = state.series || []
   display(
     $('liveLabel'),
     state.busy
       ? '● LIVE  /  1 Hz'
       : state.series
         ? 'LAST SESSION'
-        : 'SYSTEM LIVE',
+        : 'STANDBY',
   )
   display(
     $('liveTitle'),
@@ -312,7 +299,7 @@ function charts() {
           ' · ' +
           Math.round(points.at(-1).seconds) +
           ' s'
-      : 'System readings are live. Start a test to track inference.',
+      : 'Start a test to track system activity.',
   )
   signals.forEach(([key, label, unit, max], i) => {
     let el = $('signal-' + key)
@@ -335,7 +322,6 @@ function charts() {
       el.onpointerleave = () => (tip.hidden = true)
       $('charts').append(el)
     }
-    if (key === 'accuracy' && state.suite === 'Refusals') label = 'Refusal cues'
     display(el.firstChild, label)
     display(el.querySelector('b'), (state.metrics || points.at(-1))?.[key])
     display(el.querySelector('small'), unit)
@@ -399,6 +385,24 @@ function lab() {
 }
 
 let reportId = ''
+function linkChartRow(row, model) {
+  row.dataset.model = model
+  row.tabIndex = 0
+  row.setAttribute('role', 'button')
+  row.setAttribute('aria-pressed', 'false')
+  row.onclick = () => {
+    const highlight = row.getAttribute('aria-pressed') !== 'true'
+    for (const bar of document.querySelectorAll('.metricBar, .modelScore'))
+      bar.setAttribute('aria-pressed', String(highlight && bar.dataset.model === model))
+  }
+  row.onkeydown = event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      row.click()
+    }
+  }
+}
+
 function showRanking(scores) {
   const root = $('leaders')
   root.replaceChildren()
@@ -414,6 +418,8 @@ function showRanking(scores) {
     name.title = key
     const bar = node('span', null, 'track')
     bar.style.setProperty('--level', percent(score) + '%')
+    linkChartRow(row, key)
+    row.title = score.hits + ' / ' + score.total
     row.append(name, bar, node('b', percent(score).toFixed(1) + '%'))
     board.append(row)
   }
@@ -426,9 +432,12 @@ function showPerformance(scores) {
   for (const [title, read, unit] of [
     ['Decode throughput', (s) => s.tps, 'tok/s'],
     ['First token', (s) => s.ttft, 'ms'],
+    ['Engine RSS · last sample', (s) => s.metrics?.engineRam, 'GiB'],
+    ['Engine CPU · last sample', (s) => s.metrics?.engineCpu, '%'],
     ['Host RAM · final sample', (s) => s.metrics?.ram, 'GiB'],
     ['Host CPU used · final sample', (s) => s.metrics?.cpu, '%'],
   ]) {
+    if (!scores.some(([, score]) => Number.isFinite(read(score)))) continue
     const panel = node('div', null, 'measure')
     panel.append(node('h3', title))
     const ceiling =
@@ -436,6 +445,7 @@ function showPerformance(scores) {
     for (const [i, [model, s]] of scores.entries()) {
       const value = read(s)
       const row = node('div', null, 'metricBar')
+      linkChartRow(row, model)
       row.style.setProperty(
         '--tone',
         'hsl(' + ((i * 137 + 165) % 360) + ' 65% 68%)',
@@ -449,10 +459,6 @@ function showPerformance(scores) {
     }
     root.append(panel)
   }
-  display(
-    $('rankNote'),
-    'Higher throughput and shorter first-token times are better. CPU shows the share in use across all cores, on a 0–100% scale. Final CPU and RAM readings include other applications and can differ from sustained load.',
-  )
 }
 let scope = 'all'
 function chooseScope(value) {
@@ -503,6 +509,7 @@ function showFullReport() {
       (k) => new Option(k, k),
     ),
   )
+  fitSelection(select)
   if (report.rerun) select.value = report.rerun
   if (state.full.pending?.source === report.id)
     select.value = state.full.pending.queue[0]
@@ -510,7 +517,9 @@ function showFullReport() {
     updateReportControls()
   }
   for (const option of $('runCategory').options) {
-    const n = scores[0][1].breakdown[option.value]?.total ?? state.sizes[option.value]
+    const n = option.value === 'Refusals'
+      ? Math.round(state.sizes.Refusals * (report.samplePercent || 100) / 100)
+      : scores[0][1].breakdown[option.value]?.total ?? state.sizes[option.value]
     option.textContent = option.value + ' · ' + n + ' questions'
   }
   $('categoryRun').onclick = () => {
@@ -567,12 +576,8 @@ function showFullReport() {
   const table = node('table')
   const header = table.createTHead().insertRow()
   const names = Object.keys(scores[0][1].breakdown)
-  if (report.samplePercent < 100)
-    root.append(node('p', report.samplePercent + '% sample · Same questions for each selected model'))
   const last = state.full.reports.find(r => r.id === report.sources?.at(-1))
   showPerformance(last ? scores.map(([name, s]) => [name, last.scores[name] || s]) : scores)
-  if (last)
-    $('rankNote').prepend('Performance readings are from the most recent component run. ')
   const short = {
     'Computing and systems': 'Systems',
     'Instruction comprehension': 'Instructions',
@@ -601,7 +606,8 @@ function showFullReport() {
       meter.style.setProperty('--value', (100 * part.hits / part.total) + '%')
       meter.setAttribute('aria-hidden', 'true')
       cell.append(meter)
-      if (part.unclear) cell.title = part.unclear + ' unclear'
+      if (part.refused != null) cell.title = part.refused + ' detected refusals'
+      else if (part.unclear) cell.title = part.unclear + ' unclear'
     }
     const total = node('span', score.hits + ' / ' + score.total, 'scoreTotal')
     row.insertCell().append(total)

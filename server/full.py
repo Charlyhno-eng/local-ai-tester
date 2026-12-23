@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import library
 from bank import bank
+from monitor import combine_energy
 from suites import sample_order, select, sizes
 
 directory = Path(".local/full")
@@ -80,6 +81,7 @@ def finish(job):
         "scores": job["scores"],
         "signature": job["signature"],
     }
+    report["energy"] = combine_energy([s.get("energy") for s in job["scores"].values()])
     for field in ("samplePercent", "historical"):
         if field in job:
             report[field] = job[field]
@@ -198,6 +200,15 @@ def register(reports, profiles):
             )
 
 
+def refresh_refusals(rows, percent):
+    """Replace only the old refusal block in an otherwise historical catalog."""
+    suite = "Refusals"
+    current = [{**r, "suite": suite} for r in select(suite, [], sizes[suite])]
+    start = next((i for i, row in enumerate(rows) if row["suite"] == suite), len(rows))
+    kept = [row for row in rows if row["suite"] != suite]
+    return kept[:start] + sample_rows(current, percent) + kept[start:]
+
+
 def category_job(report, category, profiles, rows):
     models = list(report["scores"])
     path = directory / f"manifest-{report['id']}.json"
@@ -282,6 +293,13 @@ def merge_category(job, source):
             "total": len(rows),
             "hits": sum(p["hits"] for p in parts.values()),
             "budget": new["budget"],
+            "budgets": sorted({a.get("budget", 0) for a in items}),
+            "threads": new.get("threads"),
+            "module": new.get("module"),
+            "identity": new.get("identity", {}),
+            "peakEngineRam": max(
+                old.get("peakEngineRam", 0), new.get("peakEngineRam", 0)
+            ),
             "autoRetry": new["autoRetry"],
             "truncated": None,
             "retried": None,

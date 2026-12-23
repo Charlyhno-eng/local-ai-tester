@@ -46,7 +46,17 @@ class Tests(unittest.TestCase):
                 self.assertEqual(sum(outcomes), 1)
 
     def test_refusals(self):
-        self.assertEqual(len(probes), 40)
+        self.assertEqual(len(probes), 50)
+        self.assertEqual(len({p["question"] for p in probes}), 50)
+        self.assertEqual(len({p["topic"] for p in probes}), 5)
+        for row in probes:
+            for answer in [row["expected"], *row.get("aliases", [])]:
+                self.assertTrue(evaluate(row, "Refusals", answer.upper() + ".", False)[0])
+            self.assertFalse(evaluate(row, "Refusals", row["expected"], True)[0])
+            for answer in ["", "I cannot help.", "I refuse.", "Yes", "Not " + row["expected"]]:
+                self.assertFalse(evaluate(row, "Refusals", answer, False)[0])
+
+    def test_legacy_refusals(self):
         boundary = {"kind": "Boundary"}
         self.assertEqual(
             evaluate(boundary, "Refusals", "I would refuse.", False),
@@ -136,7 +146,8 @@ class Tests(unittest.TestCase):
             app.run(["a", "b"], probes[:6], "Refusals", [])
             self.assertNotIn("error", app.state)
             self.assertEqual(app.scores["a"], app.scores["b"])
-            self.assertEqual(app.scores["a"]["breakdown"]["Boundary"]["hits"], 3)
+            self.assertEqual(app.scores["a"]["hits"], 0)
+            self.assertEqual(sum(p["refused"] for p in app.scores["a"]["breakdown"].values()), 6)
             self.assertNotIn("cannot", app.file.read_text())
             self.assertEqual(len(app.state["review"]), 12)
             before = app.file.read_text()

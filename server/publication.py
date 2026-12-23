@@ -4,12 +4,14 @@ import base64
 import subprocess
 import tempfile
 import unicodedata
+from functools import lru_cache
 from itertools import accumulate
 from pathlib import Path
 from statistics import mean
 
 import full
 from hardware import snapshot as system_snapshot
+from suites import prompt
 
 
 def escape(value):
@@ -22,6 +24,17 @@ def escape(value):
         c if c.isalnum() or c in " .,/-()+:" else "\\" + c if c in "_&%#$" else " "
         for c in label
     )
+
+
+@lru_cache(maxsize=32)
+def outcomes(directory, history, model, count):
+    # Completed answer archives are immutable. Cache only verdicts.
+    result = []
+    for index in range(1, count + 1):
+        answer = full.record({"history": history}, model, index) or {}
+        result.append((answer.get("hit"), answer.get("limited"),
+                       answer.get("verdict") in ("Refusal detected", "Refusal cue")))
+    return result
 
 
 def questions(report, data):
@@ -40,20 +53,61 @@ def questions(report, data):
             if report
             else {}
         )
-    selected = [
-        {
-            "index": i,
-            "title": r["question"],
-            "category": r["suite"],
-            "topic": r.get("group", r.get("topic", "")),
-            "choices": r.get("choices", []),
-        }
-        for i, r in enumerate(rows, 1)
-        if (not data.get("category") or r["suite"] == data["category"])
-        and data.get("search", "").casefold() in r["question"].casefold()
-    ]
+    query = data.get("search", "").strip().casefold()
+    exact_id = query.startswith("#") and query[1:].isdecimal()
+    category = data.get("category")
+    outcome = data.get("outcome")
+    if outcome and report:
+        columns = [
+            outcomes(full.directory, score["history"], model, len(rows))
+            for model, score in report["scores"].items() if score.get("history")
+        ]
+    selected = []
     start = max(0, int(data.get("page", 0))) * 20
-    return {"total": len(selected), "rows": selected[start : start + 20]}
+    total = 0
+    for i, row in enumerate(rows, 1):
+        suite = row["suite"]
+        if category and suite != category:
+            continue
+        topic = row.get("group", row.get("topic", ""))
+        if exact_id:
+            if query != f"#{i}":
+                continue
+        elif (
+            query
+            and query not in row["question"].casefold()
+            and query not in topic.casefold()
+        ):
+            continue
+        if outcome and report:
+            values = [column[i - 1] for column in columns]
+            hits = {hit for hit, _, _ in values if hit is not None}
+            if not {
+                "pass": True in hits,
+                "fail": False in hits,
+                "limited": any(limit for _, limit, _ in values),
+                "refused": any(refused for _, _, refused in values),
+                "split": len(hits) > 1,
+            }.get(outcome):
+                continue
+        total += 1
+        if start < total <= start + 20:
+            # Older archives can lack the full function signature or options.
+            try:
+                reference = prompt(row, suite)
+            except KeyError:
+                reference = row["question"]
+            selected.append(
+                {
+                    "index": i,
+                    "title": row["question"],
+                    "category": suite,
+                    "topic": topic,
+                    "choices": row.get("choices", []),
+                    "prompt": reference,
+                }
+            )
+    return {"total": total, "rows": selected}
 
 
 def derive(score, model, categories):
@@ -75,27 +129,32 @@ def derive(score, model, categories):
 
 
 PREAMBLE = r"""\documentclass[10pt,a4paper]{article}
-\usepackage[margin=21mm,headheight=14pt]{geometry}
+\usepackage[hmargin=28mm,vmargin=25mm,headheight=14pt,headsep=6mm,footskip=9mm]{geometry}
 \usepackage[T1]{fontenc}
-\usepackage{lmodern,array,microtype,booktabs,longtable,fancyhdr,pgfplots}
+\usepackage{lmodern,array,microtype,booktabs,longtable,fancyhdr,pgfplots,caption,needspace}
 \pgfplotsset{compat=1.17}
-\definecolor{ink}{HTML}{202533}
+\definecolor{ink}{HTML}{191B20}
 \definecolor{accent}{HTML}{036D70}
-\definecolor{muted}{HTML}{485E76}
+\definecolor{muted}{HTML}{425368}
 \pagestyle{fancy}\fancyhf{}
-\fancyhead[L]{\sffamily\small\bfseries\color{accent}LOCAL AI TESTER}
-\fancyhead[R]{\sffamily\small\color{muted}INFERENCE STUDY}
-\fancyfoot[R]{\sffamily\small\thepage}
-\setlength{\parindent}{0pt}
-\setlength{\parskip}{4pt}
-\setlength{\tabcolsep}{4pt}
+\renewcommand{\sectionmark}[1]{\markright{\thesection.\enspace #1}}
+\renewcommand{\subsectionmark}[1]{}
+\fancyhead[L]{\small\itshape\rightmark}
+\fancyfoot[L]{\small Local language models under a shared workload}
+\fancyfoot[R]{\small\thepage}
+\renewcommand{\footrulewidth}{.4pt}
+\setlength{\parindent}{1.5em}
+\setlength{\tabcolsep}{3pt}
 \linespread{1.04}
 \raggedbottom
-\renewcommand{\arraystretch}{1.24}
-\newcounter{plot}
-\newcommand{\plotcaption}[1]{\stepcounter{plot}\note{\textbf{Figure \theplot.} #1}}
-\newcommand{\heading}[1]{\par\addvspace{6mm}{\large\bfseries #1\par}\nopagebreak\vspace{1mm}}
-\newcommand{\note}[1]{\par{\small\color{muted}#1\par}}
+\widowpenalty=10000
+\clubpenalty=10000
+\renewcommand{\arraystretch}{1.18}
+\DeclareCaptionLabelSeparator{dash}{\enspace--\enspace}
+\captionsetup{font=small,labelfont=sc,labelsep=dash,singlelinecheck=false,skip=7pt}
+\newenvironment{plotblock}{\par\addvspace{3mm}\noindent
+  \begin{minipage}{\linewidth}\centering}{\end{minipage}\par\addvspace{3mm}}
+\newcommand{\note}[1]{\par\addvspace{3pt}{\small\noindent #1\par}}
 \begin{document}\color{ink}
 """
 COLORS = ["006FAB", "C44D12", "008567", "864DA6", "AB2863", "76621B"]
@@ -105,7 +164,7 @@ MARKS = ["*", "square*", "triangle*", "diamond*", "pentagon*", "+"]
 def curve(traces, xlabel, ylabel, caption, opts=""):
 
     plot = [
-        r"""\par\begin{minipage}{\linewidth}\centering
+        r"""\begin{plotblock}
 \begin{tikzpicture}
 \begin{axis}[width=.96\linewidth,height=64mm,axis lines*=left,
 axis line style={black!30},tick style={draw=none},ymajorgrids,
@@ -131,9 +190,9 @@ xlabel={"""
             rf"\addplot+[color=m{i},{line},line width=1.35pt,mark={mark},mark repeat={step},mark size={3.5 if len(points) == 1 else 1.8}pt,mark options={{solid,fill=m{i}}}] coordinates {{{coords}}};\addlegendentry{{\csname legend{i}\endcsname}}"
         )
     plot.append(
-        r"\end{axis}\end{tikzpicture}\par\raggedright\plotcaption{"
+        r"\end{axis}\end{tikzpicture}\captionof{figure}{"
         + caption
-        + r"}\end{minipage}\par"
+        + r"}\end{plotblock}"
     )
     return "\n".join(plot)
 
@@ -205,7 +264,7 @@ def timeline_section(rows, n):
     timed = all(active_seconds(a) > 0 for *_, items in rows for a in items)
     size = max(1, (n + 99) // 100)
     out = [
-        r"\clearpage\section{Decode speed across the run}",
+        r"\Needspace{96mm}\section{Decode speed across the run}",
         rf"Each point pools up to {size} successive answers. The rate is the number of decoded tokens after the first divided by their combined decode time. Windows retain archive order. A change in the question mix can also change the rate.",
     ]
     if all(a["tokens"] == 2 for *_, items in rows for a in items):
@@ -226,10 +285,10 @@ def timeline_section(rows, n):
                 "Recorded time accumulates sampling intervals for the selected answers. Loading and gaps between captures are excluded. Shorter curves indicate earlier completion."
                 if elapsed
                 else "Aligned question windows. Compare vertical positions at a common question index to control for task order.",
-                "height=62mm,ymin=0,xmin=0",
+                "height=57mm,ymin=0,xmin=0",
             )
         )
-    out.append(r"""\subsection*{Throughput and service time}
+    out.append(r"""\subsection{Throughput and service time}
 \begin{longtable}{p{52mm}rrrrr}\toprule
 Model & Tokens & First 10\% & Last 10\% & Minutes & Ans./min \\ \midrule\endhead""")
     for i, (*_, items) in enumerate(rows):
@@ -252,11 +311,11 @@ Model & Tokens & First 10\% & Last 10\% & Minutes & Ans./min \\ \midrule\endhead
 def evidence_section(rows, n):
     """Only compare item-level outcomes where the archive positions match."""
     out = [
-        r"\clearpage\section{Question-level analysis}",
+        r"\Needspace{96mm}\section{Question-level analysis}",
         rf"The following comparisons use {n} common answers per model. The same questions are aligned by their catalog positions. Each row describes a different view of the same observations.",
     ]
     groups = list(dict.fromkeys(a["category"] for a in rows[0][-1]))
-    out.append(r"""\subsection*{Performance by workload}
+    out.append(r"""\subsection{Performance by workload}
 \begin{longtable}{p{50mm}rrrrr}\toprule
 Model & Correct & Tokens/s & TTFT (ms) & Capped & Retries \\ \midrule\endhead""")
     for category in groups:
@@ -277,7 +336,7 @@ Model & Correct & Tokens/s & TTFT (ms) & Capped & Retries \\ \midrule\endhead"""
         r"\bottomrule\end{longtable}\note{TTFT is mean time to the first token. Capped counts retained answers reaching the output limit. Retries count preceding attempts stored with those answers.}"
     )
     if len(rows) > 1:
-        out.append(r"""\subsection*{Where models disagree}
+        out.append(r"""\subsection{Where models disagree}
 \begin{longtable}{p{42mm}p{42mm}rrrr}\toprule
 Model A & Model B & Both & A only & B only & Neither \\ \midrule\endhead""")
         for i, (*_, left) in enumerate(rows):
@@ -302,7 +361,7 @@ Model A & Model B & Both & A only & B only & Neither \\ \midrule\endhead""")
 def diagnostics_section(rows, n):
     """Describe shared errors and host telemetry without imputing missing data."""
     out = [
-        r"\clearpage\section{Error patterns and operating conditions}",
+        r"\Needspace{96mm}\section{Error patterns and operating conditions}",
         rf"All counts below use the same {n} questions. A shared error means that every selected model failed the item, even if they gave different answers.",
     ]
     by_category = {}
@@ -310,7 +369,7 @@ def diagnostics_section(rows, n):
         hits = sum(a["hit"] for a in answers)
         counts = by_category.setdefault(answers[0]["category"], [0, 0, 0])
         counts[0 if hits == len(rows) else 1 if hits else 2] += 1
-    out.append(r"""\subsection*{Agreement by category}
+    out.append(r"""\subsection{Agreement by category}
 \begin{longtable}{lrrr}\toprule
 Category & All correct & Mixed & All incorrect \\ \midrule\endhead""")
     for title, counts in by_category.items():
@@ -320,7 +379,7 @@ Category & All correct & Mixed & All incorrect \\ \midrule\endhead""")
         + " & ".join(str(sum(values)) for values in zip(*by_category.values()))
         + r" \\ \bottomrule\end{longtable}"
     )
-    out.append(r"""\subsection*{Largest source of errors per model}
+    out.append(r"""\subsection{Largest source of errors per model}
 \begin{longtable}{l l r r}\toprule Model & Category & Errors & Share of errors \\ \midrule\endhead""")
     for i, (*_, items) in enumerate(rows):
         errors = {
@@ -352,7 +411,7 @@ Category & All correct & Mixed & All incorrect \\ \midrule\endhead""")
         return out
     step = (n + 99) // 100
     series = []
-    out.append(r"""\subsection*{Host temperature}
+    out.append(r"""\Needspace{108mm}\subsection{Host temperature}
 \begin{longtable}{lrrr}\toprule Model & Minimum & Mean & Maximum \\ \midrule\endhead""")
     for i, (*_, items) in enumerate(rows):
         readings = [temperatures(a) for a in items]
@@ -377,7 +436,7 @@ Category & All correct & Mixed & All incorrect \\ \midrule\endhead""")
             "Shared question index",
             r"Temperature ($^\circ$C)",
             "Host sensor readings in degrees Celsius. The plot averages question means. Table statistics use all samples. Background activity and run order affect readings, so these data alone cannot establish thermal throttling.",
-            "height=56mm",
+            "height=51mm",
         )
     )
     return out
@@ -433,9 +492,8 @@ def source(report, data):
     noun = "model" if len(rows) == 1 else "models"
     out = [
         PREAMBLE,
-        r"\fancyfoot[L]{\small\sffamily\color{muted}Local model benchmark}",
-        r"\begin{center}\rule{\linewidth}{1.4pt}\par{\LARGE\bfseries Local language models under a shared workload}\par\rule{\linewidth}{.6pt}",
-        r"\small\sffamily "
+        r"\begin{center}{\LARGE\bfseries Local language models\\[3pt] under a shared workload\par}\vspace{3mm}",
+        r"\small\textsc{Local AI Tester}\quad "
         + escape(report.get("date", "")[:10])
         + r"\quad / \quad Run "
         + escape(report.get("id", "")[:12])
@@ -474,7 +532,7 @@ def source(report, data):
         [
             r"\end{abstract}",
             r"\section{Experimental setup}",
-            r"\subsection*{Models and inference engines}",
+            r"\subsection{Models and inference engines}",
         ]
     )
     short_names = [escape(m.split(" · ")[0]) for m, *_ in rows]
@@ -487,11 +545,11 @@ def source(report, data):
         key = short_names[i] if short_names.count(short_names[i]) == 1 else label
         out.append(rf"\expandafter\def\csname legend{i}\endcsname{{{key}}}")
         out.append(
-            rf"\definecolor{{m{i}}}{{HTML}}{{{COLORS[i % len(COLORS)]}}}\textcolor{{m{i}}}{{\sffamily\bfseries {label}}}"
+            rf"\definecolor{{m{i}}}{{HTML}}{{{COLORS[i % len(COLORS)]}}}\noindent\textcolor{{m{i}}}{{\rule{{.8em}}{{.8em}}}}\enspace\textbf{{{label}}}"
             + (r" \quad " + engine if engine else "")
             + r"\par"
         )
-    out.append(r"\subsection*{Test system}")
+    out.append(r"\subsection{Test system}")
     if not report.get("system"):
         out.append(
             r"\note{System recorded at export. The original run did not save its hardware configuration.}"
@@ -506,9 +564,9 @@ def source(report, data):
         separator = r" \enspace / \enspace "
         lines = [separator.join(values[:split]), separator.join(values[split:])]
         out.append(
-            r"\par\addvspace{2mm}{\raggedright\textcolor{accent}{\textsf{\textbf{"
+            r"\par\addvspace{2mm}{\raggedright\noindent\textbf{"
             + escape(title)
-            + r"}}}\par\nopagebreak "
+            + r"}\par\nopagebreak\noindent "
             + r"\\ ".join(filter(None, lines))
             + r"\par}"
         )
@@ -538,17 +596,16 @@ def source(report, data):
         out.append(
             r"\note{This report combines runs. Generation settings and host load may differ between models.}"
         )
+    if include & {"scores", "comparison"}:
+        out.append(r"\Needspace{78mm}\section{Comparative results}")
     if "scores" in include:
         out.extend(
             columns(
-                "Overall accuracy",
+                f"Overall accuracy across {n} questions per model",
                 [(i, 100 * h / n, f"{h}/{n}") for i, (_, h, *_) in enumerate(rows)],
-                height=44,
+                height=36,
             )
         )
-    if include & {"scores", "comparison"}:
-        out.append(r"\clearpage\section{Comparative results}")
-    if "scores" in include:
         out.extend(accuracy_section(rows, cats, scores, n))
     if "comparison" in include:
         out.extend(comparison_section(detail, scope))
@@ -557,7 +614,7 @@ def source(report, data):
     if "speed" in include and shared and all(len(r[-1]) == scope for r in detail):
         out.extend(evidence_section(detail, scope))
     if "speed" in include:
-        out.append(r"\clearpage\section{Inference and accuracy profiles}")
+        out.append(r"\Needspace{96mm}\section{Inference and accuracy profiles}")
         out.extend(speed_section(detail, scores, scope))
     out.extend(profiles_section(detail, include, scope))
     out.extend(
@@ -582,12 +639,9 @@ def columns(title, values, height=48, comparison=False):
     """Keep full labels below each group and the same zero baseline across panels."""
     for start in range(0, len(values), 3):
         panel = values[start : start + 3]
-        width = 150 / len(panel)
-        yield (
-            r"\par\addvspace{6mm}\begin{minipage}{\linewidth}\heading{"
-            + title
-            + r"}\centering"
-        )
+        span = 141
+        width = span / len(panel)
+        yield r"\begin{plotblock}"
         if comparison:
             yield (
                 r"\small\sffamily\textcolor{muted}{\rule{3mm}{3mm}} Accuracy"
@@ -596,7 +650,7 @@ def columns(title, values, height=48, comparison=False):
             )
         yield rf"\begin{{tikzpicture}}[x=1mm,y={height / 100}mm,font=\sffamily\small]"
         for tick in range(0, 101, 25):
-            yield rf"\draw[black!15] (0,{tick}) -- (150,{tick});\node[left,muted] at (0,{tick}) {{{tick}}};"
+            yield rf"\draw[black!15] (0,{tick}) -- ({span},{tick});\node[left,muted] at (0,{tick}) {{{tick}}};"
         for j, (i, value, *details) in enumerate(panel):
             x = (j + 0.5) * width
             label = legend(i)
@@ -623,7 +677,7 @@ def columns(title, values, height=48, comparison=False):
                 yield rf"\fill[{color}] ({center - half},0) rectangle ({center + half},{score:.5f});"
                 yield rf"\node[above,font=\sffamily\footnotesize\bfseries] at ({center},{score:.5f}) {{{text}}};"
             yield rf"\node[below=2mm,align=center,text width={width - 2}mm] at ({x},0) {{{label}}};"
-        yield r"\end{tikzpicture}\end{minipage}\par\vspace{1mm}"
+        yield r"\end{tikzpicture}\captionof{figure}{" + title + r".}\end{plotblock}"
 
 
 def accuracy_section(rows, cats, scores, n):
@@ -636,7 +690,7 @@ def accuracy_section(rows, cats, scores, n):
         for c in cats
     }
     widest = max(cats, key=lambda c: max(gaps[c]) - min(gaps[c]))
-    out.append(r"\heading{Accuracy and task sensitivity}")
+    out.append(r"\subsection{Accuracy and task sensitivity}")
     if len(rows) > 1:
         out.append(
             rf"\textbf{{Results.}} The overall spread is {100 * (rows[0][1] - rows[-1][1]) / n:.1f} percentage points. The largest category gap occurs in "
@@ -649,11 +703,11 @@ def accuracy_section(rows, cats, scores, n):
     for start in range(0, len(rows), 3):
         panel = rows[start : start + 3]
         out.append(
-            r"\begin{longtable}{p{45mm}"
+            r"\begin{longtable}{p{40mm}"
             + "r" * len(panel)
             + r"}\toprule Category & "
             + " & ".join(
-                r"\multicolumn{1}{p{34mm}}{\raggedleft "
+                r"\multicolumn{1}{p{33mm}}{\raggedleft "
                 + legend(start + i)
                 + r"\arraybackslash}"
                 for i in range(len(panel))
@@ -678,7 +732,7 @@ def accuracy_section(rows, cats, scores, n):
 
 def speed_section(rows, scores, n):
     out = []
-    out.append(r"""\heading{Inference efficiency}
+    out.append(r"""\subsection{Inference efficiency}
 \begin{longtable}{p{53mm}rrrrr}\toprule Model & Tok/s & TTFT (ms) & Capped & Limit & Archive \\ \midrule\endhead""")
     for i, (m, h, _, s, items) in enumerate(rows, 1):
         values = [
@@ -725,7 +779,7 @@ def comparison_section(rows, n):
         columns(
             f"Speed and accuracy index ({n} questions)",
             values,
-            height=62,
+            height=54,
             comparison=True,
         )
     )
@@ -780,29 +834,26 @@ def profiles_section(rows, include, n):
             traces.append(points)
         if not started:
             if "speed" not in include:
-                out.append(r"\clearpage")
+                out.append(r"\Needspace{105mm}\section{Inference and accuracy profiles}")
             out.append(
                 rf"\note{{Analysis scope: {n} questions per model. Percentiles range from 1 to 99.}}"
             )
             started = True
         if key == "first" and "progress" in include and "rate" in include:
-            out.append(r"\clearpage\section{Response latency}")
-        out.append(
-            r"\par\addvspace{6mm}\begin{minipage}{\linewidth}\heading{" + title + "}"
-        )
+            out.append(r"\Needspace{110mm}\section{Response latency}")
+        out.append(r"\Needspace{78mm}\subsection{" + title + "}")
         out.append(
             curve(
                 traces,
                 xlabel,
                 ylabel,
                 caption,
-                "height=60mm,ymin=0,ymax=105"
+                "height=55mm,ymin=0,ymax=105"
                 if key == "progress"
-                else "height=60mm,ymin=0,xmin=0,xmax=100",
+                else "height=55mm,ymin=0,xmin=0,xmax=100",
             )
         )
 
-        out.append(r"\end{minipage}\par")
         if key == "first":
             out.append(
                 r"\begin{longtable}{p{63mm}rrr}\toprule Model & P50 (ms) & P90 (ms) & P95 (ms) \\ \midrule\endhead"
@@ -832,17 +883,17 @@ def latency_evolution(rows, n):
             ]
         )
     out = [
-        r"\heading{First-token latency across the run}",
+        r"\subsection{First-token latency across the run}",
         curve(
             series,
             "Shared question index",
             "Milliseconds",
             f"Mean waiting time per window of up to {size} questions. A larger value means a longer wait before any output is visible.",
-            "height=62mm,ymin=0",
+            "height=57mm,ymin=0",
         ),
     ]
     if all(active_seconds(a) > 0 for *_, items in rows for a in items):
-        out.append(r"""\subsection*{Where the time goes}
+        out.append(r"""\Needspace{48mm}\subsection{Where the time goes}
 \begin{longtable}{lrrrr}\toprule
 Model & Active (s) & First tokens (s) & Decode (s) & Correct/min \\ \midrule\endhead""")
         for i, (*_, items) in enumerate(rows):
@@ -868,7 +919,7 @@ def resources_section(rows, scores, include, n):
     out = []
     hardware = include & {"ram", "cpu"}
     if hardware:
-        out.append(r"\clearpage")
+        out.append(r"\Needspace{115mm}")
         out.append(
             r"\section{Host resource utilization}\note{CPU is the busy fraction across all logical processors. RAM is total minus available memory. Both include other applications. Final readings are single observations and cannot establish average model cost.}"
         )
@@ -900,7 +951,7 @@ def resources_section(rows, scores, include, n):
                             for i in range(0, n, step)
                         ]
                     )
-            out.append(r"\heading{" + label + "}")
+            out.append(r"\subsection{" + label + "}")
             out.append(
                 r"\begin{longtable}{p{53mm}rrrr}\toprule Model & Final ("
                 + unit

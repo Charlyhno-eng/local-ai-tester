@@ -30,6 +30,7 @@ def fake():
             return ("def solve(x): return None", 12, 4, 0.2, False)
         return "D.", 2, 7, 0.25, False
 
+    ask.load = 0.1
     yield ask
 
 
@@ -39,6 +40,32 @@ app.scores.clear()
 server = app.HTTPServer(("127.0.0.1", 0), app.Handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+    # Give the fake adapters reproducible weights and replaceable build files.
+    header = Path(tmp) / "src/app/engine_module.h"
+    header.parent.mkdir(parents=True)
+    header.touch()
+    module = Path(tmp) / "fake.so"
+    module.write_bytes(b"first build")
+    for profile, variant in zip(app.profiles.values(), ("Q4_K_M", "Q6_K", "Q8_0")):
+        weights = Path(tmp) / f"Test-7B-{variant}.gguf"
+        weights.write_bytes(b"x" * 1048576)
+        profile.update(root=tmp, module=module.name, model=str(weights))
+    # Simulate CPU counters without needing access to host RAPL.
+    read_sensor = app.sensors.value
+    app.sensors.packages = lambda: [Path(tmp)]
+    app.sensors.value = lambda path, scale=1: (
+        int(time.monotonic() * 10000000)
+        if path.name == "energy_uj"
+        else read_sensor(path, scale)
+    )
+    evaluate = app.evaluate
+
+    def evaluate_build(row, suite, answer, limited):
+        if suite == "Quiz":
+            return module.read_bytes() == b"first build", "Fixture"
+        return evaluate(row, suite, answer, limited)
+
+    app.evaluate = evaluate_build
     app.file = Path(tmp) / "scores.json"
     app.archive = Path(tmp) / "library.json"
     app.state["library"] = app.library.load(app.archive)
@@ -57,6 +84,9 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.wait_for_selector("#monitorBody .signal")
     page.click("#monitorToggle")
     assert not page.is_visible("#monitorBody")
+    page.click("[data-page=models]")
+    page.wait_for_selector("#advice:has-text('Complete a benchmark')")
+    assert not page.locator("#advice table").count()
     page.click("[data-page=questions]")
     assert not page.is_visible("#dock")
     page.wait_for_selector("#questionsList summary")
@@ -65,6 +95,27 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.wait_for_selector("#questionsList summary:has-text('#551')")
     page.click("#next")
     page.wait_for_selector("#questionsList summary:has-text('#571')")
+    page.keyboard.press("/")
+    assert page.evaluate("document.activeElement.id === 'search'")
+    page.fill("#search", "#571")
+    page.wait_for_function(
+        "document.querySelectorAll('#questionsList summary').length === 1"
+    )
+    page.locator("#questionsList summary").press("Enter")
+    assert "C11" in page.inner_text(".referencePrompt")
+    page.click("text=Try in Arena")
+    assert "C11" in page.input_value("#challenge")
+    page.click("[data-page=questions]")
+    assert page.is_visible("#questionsList details[open] .referencePrompt")
+    page.fill("#search", "#999999")
+    page.wait_for_selector("#questionsList h2")
+    assert not page.is_visible("#next")
+    page.click("#clearFilters")
+    page.wait_for_selector("#questionPage")
+    page.select_option("#questionPage", "2")
+    page.wait_for_selector("#questionsList summary:has-text('#41')")
+    page.click("#pageBack")
+    page.wait_for_selector("#questionsList summary:has-text('#21')")
     page.click("[data-page=system]")
     page.wait_for_selector("#specs dt")
     assert app.state["system"]["Platform"]["OS"] in page.inner_text("#specs")
@@ -88,6 +139,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     ).count()
     assert page.locator("#replies input:checked:disabled").count() == 2
     assert page.locator("#replies a[data-image][href]").count() == 2
+    assert page.evaluate("post('/rounds', {}).then(r => r.total)") == 0
     assert "Response 1" in page.inner_text("#replies")
     assert page.locator(".answerGrid").evaluate(
         "el=>el.children[1].getBoundingClientRect().right >= el.getBoundingClientRect().right-1"
@@ -102,6 +154,11 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.wait_for_selector("#replies h2:has-text('★')")
     assert "1216" in page.inner_text("#ratings")
     assert len(app.library.load(app.archive)["ratings"]) == 2
+    page.click("#roundHistory > summary")
+    page.click("#savedRounds summary")
+    page.wait_for_selector("#savedRounds h3")
+    assert "1200 → 1216 Elo" in page.inner_text("#savedRounds")
+    assert app.library.load(app.archive)["rounds"][0]["winner"] == 0
     real_questions = app.full.questions()
     app.full.questions = lambda: [
         next(row for row in real_questions if row["suite"] == suite)
@@ -112,12 +169,31 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     assert page.input_value("#samplePercent") == "100"
     page.select_option("#samplePercent", "10")
     page.locator("#runModels input").last.uncheck()
-    assert "154 questions each" in page.inner_text("#fullScope")
-    assert "308 answers" in page.inner_text("#fullScope")
+    assert "155 questions each" in page.inner_text("#fullScope")
+    assert "310 answers" in page.inner_text("#fullScope")
     page.locator("#runModels input").last.check()
     page.select_option("#samplePercent", "100")
+    assert page.is_hidden("#runBadge")
     page.click("#fullRun")
-    page.wait_for_selector("#fullScores tbody tr", timeout=12000)
+    page.wait_for_selector("#runBadge[data-status=running]")
+    assert page.title().startswith("🟠")
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.evaluate("""() => {
+        const badge = document.querySelector('#runBadge').getBoundingClientRect()
+        const monitor = document.querySelector('#monitorToggle').getBoundingClientRect()
+        return badge.right <= monitor.left && document.body.scrollWidth <= innerWidth
+    }""")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.click("[data-page=system]")
+    page.wait_for_selector("#runBadge[data-status=ready]", timeout=12000)
+    assert page.title().startswith("🟢")
+    page.wait_for_timeout(3200)
+    assert page.is_visible("#runBadge")
+    page.reload()
+    page.wait_for_selector("#runBadge[data-status=ready]")
+    page.wait_for_selector("#fullScores tbody tr")
+    page.wait_for_selector("#runBadge", state="hidden")
+    assert page.title() == "Local AI Tester"
     assert page.locator("#fullScores tbody tr").count() == 3
     assert page.locator(".scoreMeter").count() == 3 * len(app.sizes)
     for width in (390, 1080, 1440, 1920, 1280):
@@ -129,20 +205,56 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.reload()
     page.wait_for_selector("#fullScores tbody tr")
     reports = app.full.load()["reports"]
+    assert page.is_hidden("#runBadge")
     assert len(reports) == 1
+    assert reports[0]["energy"]["wh"] > 0
+    assert not page.locator(
+        "#energyPanel,#rankNote,#conditions,#compareModels,[data-page=regression]"
+    ).count()
     assert page.locator(".metricBar").count() == 12
     assert not page.locator(
         "#signal-gpu,#extra,#radar,#sortPerformance,#folders"
     ).count()
-    page.click("[data-page=questions]")
+    assert page.locator(".modelScore").count() == 3
+    page.locator(".modelScore").first.press("Enter")
+    assert page.locator('.metricBar[aria-pressed="true"]').count() == 4
+    page.click("#inspectLatest")
+    page.select_option("#outcome", "split")
+    page.wait_for_selector("#questionsList h2:has-text('No questions found')")
+    page.click("#clearFilters")
     page.locator("#questionsList summary").first.click()
     page.wait_for_selector("#questionsList article")
     assert page.locator("#questionsList article").count() == 3
     assert page.locator("#questionsList article:is(.passed,.failed)").count() == 3
     assert not page.locator("#questionsList article details").count()
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    page.click("#toggle")
+    page.keyboard.press("Escape")
+    assert not page.is_visible("#sidebar")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.click("[data-page=models]")
+    page.wait_for_selector("#advice .ranked tbody tr")
+    assert page.locator("#advice tbody tr").count() == 3
+    assert page.locator("#categoryRanking tbody tr").count() == 3
+    page.select_option("#advisorCategory", "Refusals")
+    assert "Refusals" in page.inner_text("#categoryRanking")
+    page.select_option("#refusalFilter", "some")
+    assert "No matching" in page.inner_text("#advice")
+    page.select_option("#refusalFilter", "all")
+    page.select_option("#advisorCategory", "C")
+    assert page.locator("#categoryRanking .ranked tbody tr").count() == 3
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    module.write_bytes(b"second build")
     page.click("[data-page=history]")
     page.locator("#historyList summary").first.click()
-    assert page.locator("#historyList tbody tr").count() == len(app.sizes) + 1
+    page.wait_for_selector("#historyList .historyEnergy tbody tr")
+    assert (
+        page.locator("#historyList .historyTable tbody tr").count()
+        == len(app.sizes) + 1
+    )
     page.click("#historyList button:has-text('Build report')")
     assert page.input_value("#pdfReport") == reports[0]["id"]
     page.click("[data-page=home]")
@@ -152,6 +264,9 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.click("[data-scope=model]")
     page.click("#rerunModel")
     page.wait_for_function("state.full.reports[0]?.rerun", timeout=12000)
+    assert page.locator("#changes tbody tr").count() == 3 * (len(app.sizes) + 1)
+    page.click("#runBadge[data-status=ready]")
+    assert page.is_hidden("#runBadge")
     assert "(0)" not in page.inner_text("#fullScores")
     assert reports[0]["system"]["Processor"] == app.state["system"]["Processor"]
     assert app.full.load()["reports"][0]["source"] == reports[0]["id"]
@@ -165,9 +280,14 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     assert merged["category"] == "Quiz"
     for model, score in merged["scores"].items():
         assert score["total"] == len(app.sizes)
-        assert score["breakdown"] == source["scores"][model]["breakdown"]
+        expected = source["scores"][model]["breakdown"].copy()
+        expected["Quiz"] = dict(expected["Quiz"], hits=0)
+        assert score["breakdown"] == expected
         assert all(a["samples"] for a in app.full.answers(score, model))
     page.click("[data-page=reports]")
+    page.click('[aria-label="Clear all sections"]')
+    assert page.is_disabled("#generate")
+    page.click('[aria-label="Select all sections"]')
     page.click("#generate")
     page.wait_for_selector("#download", timeout=20000)
     assert page.is_visible("#preview")

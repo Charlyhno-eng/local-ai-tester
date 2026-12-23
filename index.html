@@ -6,15 +6,19 @@
   <title>Local AI Tester</title>
   <link rel="stylesheet" href="/style.css" />
   <body>
-    <aside>
+    <div id="navShade" hidden></div>
+    <aside id="sidebar">
       <div class="brand">
         <img src="/assets/logo.png" alt="" width="38" height="38" /><span
           >Local AI Tester</span
         >
       </div>
-      <nav>
+      <nav aria-label="Workspace">
         <button data-page="home" title="Dashboard">
           <i data-icon="home"></i><span>Dashboard</span>
+        </button>
+        <button data-page="models" title="Model advisor">
+          <i data-icon="trophy"></i><span>Model advisor</span>
         </button>
         <button data-page="history" title="History">
           <i data-icon="history"></i><span>History</span>
@@ -59,10 +63,13 @@
     </div>
     <div class="workspace">
       <header>
-        <button id="toggle" aria-label="Toggle sidebar">
+        <button id="toggle" aria-controls="sidebar" aria-label="Toggle sidebar">
           <i data-icon="panel"></i>
         </button>
         Workspace <span>/</span><b id="crumb"></b>
+        <div id="runNotice" role="status" aria-live="polite">
+          <button id="runBadge" hidden></button>
+        </div>
       </header>
       <main>
         <div id="notice" role="alert"></div>
@@ -72,6 +79,27 @@
           <p>Hardware and operating system of the local inference server.</p>
           <div id="specs"></div>
         </div>
+        <div id="models" hidden>
+          <div class="line">
+            <h1>Model advisor</h1>
+            <select id="refusalFilter" aria-label="Filter by observed refusals" hidden>
+              <option value="all">All models</option>
+              <option value="none">No refusals detected</option>
+              <option value="some">Refusals detected</option>
+            </select>
+          </div>
+          <section>
+            <h2>Overall ranking</h2>
+            <div id="advice"></div>
+          </section>
+          <section id="categoryAdvice">
+            <div class="line">
+              <h2>By category</h2>
+              <select id="advisorCategory" aria-label="Category ranking"></select>
+            </div>
+            <div id="categoryRanking"></div>
+          </section>
+        </div>
         <div id="home">
           <div class="line">
             <h1>Dashboard</h1>
@@ -80,8 +108,10 @@
             <div class="benchHeader">
               <div>
                 <h2>Benchmark results</h2>
+                <p id="runContext"></p>
               </div>
               <div class="benchActions">
+                <button id="inspectLatest" hidden>View answers</button>
                 <button class="primary" id="configureRun" disabled>
                   New run
                 </button>
@@ -159,7 +189,6 @@
             <div id="benchmarkAnalysis">
               <div id="performance"></div>
             </div>
-            <p id="rankNote"></p>
           </section>
         </div>
         <div id="arena" hidden>
@@ -204,6 +233,9 @@
 
           <h2><i data-icon="trophy"></i>Arena ranking</h2>
           <section id="ratings"></section>
+          <details id="roundHistory"><summary>Round history &amp; Elo changes</summary>
+            <div id="savedRounds"></div>
+          </details>
         </div>
         <div id="settings" hidden>
           <h1>Settings</h1>
@@ -257,27 +289,62 @@
           </div>
         </div>
         <div id="questions" hidden>
-          <h1>Questions</h1>
-          <p>Browse the question bank and inspect archived answers.</p>
-          <div class="reportControls">
-            <select id="questionReport" aria-label="Question archive"></select
-            ><select id="questionCategory" aria-label="Category"></select
-            ><input
-              id="search"
-              type="search"
-              placeholder="Search questions"
-              aria-label="Search questions"
-            />
+          <div class="libraryHeader">
+            <div>
+              <h1>Questions</h1>
+              <p id="questionHint"></p>
+            </div>
+            <label class="sourcePicker">
+              <i data-icon="layers"></i>
+              <select id="questionReport" aria-label="Question archive"></select>
+            </label>
           </div>
-          <div class="line pager">
-            <span id="questionCount"></span><button id="prev">← Previous</button
-            ><button id="next">Next →</button>
-          </div>
-          <section id="questionsList"></section>
+          <section class="library">
+            <div class="libraryTools">
+              <label class="searchField">
+                <i data-icon="search"></i>
+                <input id="search" type="search" placeholder="Search by question, topic or #ID" aria-label="Search questions" aria-keyshortcuts="/" />
+                <kbd aria-hidden="true">/</kbd>
+              </label>
+              <select id="questionCategory" aria-label="Category"></select>
+              <select id="outcome" aria-label="Answer outcome">
+                <option value="">All outcomes</option>
+                <option value="pass">Any success</option>
+                <option value="fail">Any failure</option>
+                <option value="limited">Any truncation</option>
+                <option value="refused">Detected refusal</option>
+                <option value="split">Models disagree</option>
+              </select>
+              <button id="clearFilters" hidden>Reset</button>
+            </div>
+            <div class="pager">
+              <span id="questionCount" role="status"></span>
+              <button id="prev" aria-label="Previous page"><i data-icon="left"></i></button>
+              <select id="questionPage" aria-label="Jump to page"></select>
+              <button id="next" aria-label="Next page"><i data-icon="right"></i></button>
+            </div>
+            <div class="questionColumns" aria-hidden="true">
+              <span>ID</span><span>Question</span><span>Category</span><span>Topic</span>
+            </div>
+            <div id="questionsList"></div>
+            <div class="pager" id="bottomPager" hidden>
+              <button id="pageBack">← Previous</button>
+              <span id="questionPosition"></span>
+              <button id="pageForward">Next →</button>
+            </div>
+          </section>
         </div>
         <div id="history" hidden>
           <h1>History</h1>
           <p>Saved benchmarks, newest first. Expand a run to compare scores or inspect its answers.</p>
+          <section id="compareRuns" hidden>
+            <h2>Compare benchmarks</h2>
+            <div class="compareControls">
+              <label>From <select id="sourceRun"></select></label>
+              <label>To <select id="targetRun"></select></label>
+            </div>
+            <div id="changes"></div>
+          </section>
           <div id="historyList"></div>
         </div>
         <div id="reports" hidden>
@@ -285,7 +352,8 @@
           <p>
             Choose a benchmark and the comparisons to include in your PDF.
           </p>
-          <section>
+          <div id="noReports"></div>
+          <section id="reportBuilder">
             <label class="archiveField">Benchmark<select id="pdfReport" aria-label="Benchmark report"></select></label>
             <div class="reportGrid">
               <div>
@@ -335,6 +403,7 @@
     <script src="/marked.js"></script>
     <script src="/purify.js"></script>
     <script src="/lab.js"></script>
+    <script src="/insights.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

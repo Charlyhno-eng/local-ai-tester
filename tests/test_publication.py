@@ -7,6 +7,45 @@ import publication as paper
 
 
 class Publication(unittest.TestCase):
+    def test_outcome_filters(self):
+        rows = paper.full.questions()[:22]
+        report = {"id": "test", "scores": {
+            "a": {"history": "one"}, "b": {"history": "two"}, "legacy": {}
+        }}
+
+        def answer(score, model, index):
+            if model == "a":
+                return {"hit": True}
+            if index > 1:
+                return {"hit": False, "limited": index == 2, "verdict": "Refusal detected" if index == 4 else "Wrong"}
+
+        with patch.object(paper.full, "catalog", return_value=rows), patch.object(
+            paper.full, "record", side_effect=answer
+        ):
+            self.addCleanup(paper.outcomes.cache_clear)
+            for outcome, count in (("pass", 22), ("fail", 21), ("limited", 1), ("refused", 1), ("split", 21)):
+                result = paper.questions(report, {"outcome": outcome})
+                self.assertEqual(result["total"], count)
+            result = paper.questions(report, {"outcome": "split", "page": 1})
+            self.assertEqual([r["index"] for r in result["rows"]], [22])
+            self.assertEqual(paper.questions(report, {"outcome": "fail", "search": "#1"})["total"], 0)
+
+    def test_question_search_and_public_prompt(self):
+        rows = paper.full.questions()
+        index = next(i for i, row in enumerate(rows, 1) if row["suite"] == "C")
+        result = paper.questions(None, {"search": f" #{index} "})
+        self.assertEqual(result["total"], 1)
+        item = result["rows"][0]
+        self.assertIn(rows[index - 1]["signature"], item["prompt"])
+        self.assertNotIn("expected", item)
+        self.assertNotIn("inputs", item)
+        self.assertEqual(
+            paper.questions(None, {"search": f"#{index}", "category": "Quiz"})["total"],
+            0,
+        )
+        matches = paper.questions(None, {"search": "gEoGrApHy", "category": "Quiz"})
+        self.assertTrue(any(row["topic"] == "Geography" for row in matches["rows"]))
+
     def test_partial_samples_are_not_extrapolated(self):
         items = [
             {},

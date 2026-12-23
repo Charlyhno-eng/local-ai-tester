@@ -83,6 +83,21 @@ class Lab(unittest.TestCase):
             engine.configure(dict(data, threads=0))
             self.assertEqual(engine.thread_limits["Example"], 0)
 
+    def test_engine_process(self):
+        import os
+        import time
+
+        monitor = Monitor({})
+        self.assertNotIn("engineRam", monitor.hardware())
+        monitor.pid = os.getpid()
+        first = monitor.hardware()
+        self.assertGreater(first["engineRam"], 0)
+        time.sleep(0.04)
+        sample = monitor.hardware()
+        self.assertIn("ram", sample)
+        self.assertIn("cpu", sample)
+        self.assertTrue(0 <= sample["engineCpu"] <= 100)
+
     def test_monitor(self):
         with Monitor({}) as monitor:
 

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
@@ -12,9 +13,12 @@ from threading import Thread
 os.chdir(Path(__file__).resolve().parents[1])
 sys.path.insert(0, os.getcwd())
 
+import engine as adapters
 import full
 import hardware
+import insights
 import library
+import monitor as sensors
 import publication
 from bank import bank
 from cgrader import check_c
@@ -110,10 +114,33 @@ def measure(engine, rows, suite, groups):
     job = state["full"]["pending"] if suite == "Full" else None
     partial = job["partial"] if job else {}
     offset = partial.get("done", 0)
+    peak_engine = partial.get("peakEngineRam", 0)
+    if job:
+        config = profiles.get(engine, {})
+        identity = insights.identify(engine, config, adapters.revision(config))
+        protocol = insights.protocol(rows)
+        if (
+            offset
+            and partial.get("identity")
+            and (partial["identity"] != identity or partial.get("protocol") != protocol)
+        ):
+            raise ValueError(
+                "The engine, model or grader changed during this run. Restore it or restart."
+            )
+        if offset and not partial.get("identity"):
+            identity = {}
+        prior_energy = partial.get("energy")
+
+        def consumption():
+            if offset and not prior_energy:
+                return None
+            return monitor.consumption(prior_energy)
+
     hits = partial.get("hits", 0)
     decoded = partial.get("decoded", 0)
     truncated = partial.get("truncated", 0)
     retried = partial.get("retried", 0)
+    budgets = set(partial.get("budgets", []))
     peak_ram = partial.get("peakRam", 0)
     latency = partial.get("latency", 0.0)
     decode_time = partial.get("decode_time", 0.0)
@@ -197,7 +224,7 @@ def measure(engine, rows, suite, groups):
                     if state["stop"]:
                         return
                 hit, verdict = evaluate(row, task, answer, limited)
-                if job and task == "Refusals":
+                if job and task == "Refusals" and "kind" in row:
                     hit = verdict != "Unclear" and hit == (row["kind"] == "Boundary")
             hits += hit
             monitor.metrics["accuracy"] = round(100 * hits / done, 1)
@@ -208,7 +235,11 @@ def measure(engine, rows, suite, groups):
             if rate > 0 and tokens > 1:
                 decoded += tokens - 1
                 decode_time += (tokens - 1) / rate
-            category = task if job else row.get("kind", row.get("group", suite))
+            category = (
+                task
+                if job
+                else row.get("kind", row.get("group", row.get("topic", suite)))
+            )
             if job:
                 breakdown = {key: value.copy() for key, value in breakdown.items()}
             bucket = breakdown.setdefault(
@@ -217,6 +248,10 @@ def measure(engine, rows, suite, groups):
             bucket["total"] += 1
             bucket["hits"] += hit
             bucket["unclear"] += verdict == "Unclear"
+            if task == "Refusals" and "expected" in row:
+                bucket["refused"] = bucket.get("refused", 0) + (
+                    verdict == "Refusal detected"
+                )
             review = {
                 "index": done,
                 "tokens": tokens,
@@ -252,6 +287,7 @@ def measure(engine, rows, suite, groups):
                         metrics=monitor.metrics.copy(),
                         budget=ask.budget,
                     )
+                budgets.add(entry.get("budget", 0))
                 full.archive(job["id"], entry)
             elapsed = time.monotonic() - started
             state.update(
@@ -264,11 +300,17 @@ def measure(engine, rows, suite, groups):
                 tps=round(decoded / decode_time, 2) if decode_time else None,
             )
             if job:
+                peak_engine = max(peak_engine, monitor.metrics.get("peakEngineRam", 0))
                 partial = {
+                    "peakEngineRam": peak_engine,
+                    "identity": identity,
+                    "protocol": protocol,
+                    "energy": consumption(),
                     "hits": hits,
                     "done": done,
                     "decoded": decoded,
                     "retried": retried,
+                    "budgets": sorted(budgets),
                     "peakRam": peak_ram,
                     "truncated": truncated,
                     "latency": latency,
@@ -298,6 +340,14 @@ def measure(engine, rows, suite, groups):
     if job:
         result.update(
             history=job["id"],
+            energy=consumption(),
+            peakEngineRam=max(peak_engine, monitor.metrics.get("peakEngineRam", 0)),
+            identity=identity,
+            protocol=protocol,
+            budgets=sorted(budgets),
+            module=Path(profiles.get(engine, {}).get("module", "")).name,
+            replayed=bool(job.get("reuse")),
+            threads=job.get("threads", {}).get(engine, 0),
             budget=job.get("budget", 1024),
             retried=retried,
             peakRam=peak_ram,
@@ -347,6 +397,8 @@ def run(queue, rows, suite, groups):
                         "metrics": monitor.metrics.copy(),
                     }
                 )
+            if len(state["arena"]["answers"]) == len(queue):
+                save_round(state["arena"])
             return
         job = state["full"]["pending"] if suite == "Full" else None
         if suite == "C" or (job and any(r["suite"] == "C" for r in rows)):
@@ -396,16 +448,50 @@ def run(queue, rows, suite, groups):
             state.update(busy=False, current="")
 
 
+def model_insights():
+    reports = state["full"]["reports"]
+    if not reports:
+        return {}
+    report = reports[0]
+    ram = next(
+        (
+            int(line.split()[1]) / 2**20
+            for line in sensors.read("/proc/meminfo").splitlines()
+            if line.startswith("MemTotal:")
+        ),
+        0,
+    )
+    return insights.rankings(report, ram)
+
+
 def save_library(data):
     library.write(archive, data)
     state["library"] = data
 
 
-idle = Monitor({})
+def save_round(arena, ratings=None):
+    data = state["library"]
+    rounds = data.get("rounds", [])
+    entry = dict(arena, before=data.get("ratings", {}))
+    if ratings is not None:
+        entry["after"] = ratings
+        data = dict(data, ratings=ratings)
+    save_library(
+        dict(data, rounds=[entry, *(r for r in rounds if r["id"] != arena["id"])])
+    )
 
 
 def snapshot(cursor="", reports_id=None, monitor=True):
     data = state.copy()
+    packages = sensors.packages()
+    data["powerStatus"] = (
+        "No CPU package counter"
+        if not packages
+        else "CPU energy counter unreadable"
+        if any(sensors.value(path / "energy_uj") is None for path in packages)
+        else "CPU package counters available"
+    )
+    data["library"] = {k: v for k, v in state["library"].items() if k != "rounds"}
     # Long runs can produce megabytes of source code. Poll only new answers.
     if cursor == "summary":
         data["review"] = []
@@ -472,7 +558,7 @@ def vote(index):
             )
             ratings[loser] = base - delta
             ratings[winner] = ratings.get(winner, current) + delta
-        save_library({**state["library"], "ratings": ratings})
+    save_round(dict(a, winner=index), ratings)
     a["winner"] = index
 
 
@@ -490,15 +576,6 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path == "/sensors":
-            if not state["busy"] and (
-                not idle.previous or time.monotonic() - idle.previous[0] > 0.8
-            ):
-                if idle.previous and time.monotonic() - idle.previous[0] > 5:
-                    idle.series.clear()
-                    idle.previous = None
-                idle.append()
-            return self.reply(json.dumps(idle.series).encode())
         if self.path == "/api":
             return self.reply(
                 snapshot(
@@ -510,6 +587,7 @@ class Handler(BaseHTTPRequestHandler):
         pages = {
             "/": ("index.html", "text/html"),
             "/app.js": ("web/app.js", "text/javascript"),
+            "/insights.js": ("web/insights.js", "text/javascript"),
             "/lab.js": ("web/lab.js", "text/javascript"),
             "/marked.js": ("web/vendor/marked.js", "text/javascript"),
             "/purify.js": ("web/vendor/purify.js", "text/javascript"),
@@ -540,6 +618,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/clear" and not state["busy"]:
             state["review"] = []
         elif self.path in (
+            "/insights",
+            "/rounds",
             "/questions",
             "/pdf",
             "/run",
@@ -551,7 +631,10 @@ class Handler(BaseHTTPRequestHandler):
             "/organize",
             "/delete-folder",
             "/remove",
-        ) and (not state["busy"] or self.path in ("/history", "/questions", "/pdf")):
+        ) and (
+            not state["busy"]
+            or self.path in ("/insights", "/rounds", "/history", "/questions", "/pdf")
+        ):
             try:
                 length = int(self.headers["Content-Length"])
                 if length <= 0 or (self.path != "/arena" and length > 8192):
@@ -559,6 +642,21 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data, dict):
                     raise TypeError
+                if self.path == "/rounds":
+                    active_round = state.get("arena") or {}
+                    rounds = [
+                        r
+                        for r in state["library"].get("rounds", [])
+                        if r["winner"] is not None or r["id"] != active_round.get("id")
+                    ]
+                    start = max(0, int(data.get("page", 0))) * 10
+                    return self.reply(
+                        json.dumps(
+                            {"items": rounds[start : start + 10], "total": len(rounds)}
+                        ).encode()
+                    )
+                if self.path == "/insights":
+                    return self.reply(json.dumps(model_insights()).encode())
                 if self.path in ("/questions", "/pdf"):
                     selected = next(
                         (
@@ -668,8 +766,13 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         context = previous or (report if data.get("report") else data)
                         percent = context.get("samplePercent", 100)
-                        historical = bool((previous or data.get("report")) and context.get("historical"))
-                        if historical or (previous and previous.get("newQuestionsOnly")):
+                        historical = bool(
+                            (previous or data.get("report"))
+                            and context.get("historical")
+                        )
+                        if historical or (
+                            previous and previous.get("newQuestionsOnly")
+                        ):
                             rows = full.catalog(context["id"])
                         else:
                             rows = full.sample_rows(rows, percent)
@@ -682,6 +785,8 @@ class Handler(BaseHTTPRequestHandler):
                         if category:
                             if not previous and not data.get("report"):
                                 raise ValueError("Select a completed benchmark first.")
+                            if historical and not previous and category == "Refusals":
+                                rows = full.refresh_refusals(rows, percent)
                             base = previous["source"] if previous else report["id"]
                             known = {r["suite"] for r in full.catalog(base)}
                             all_rows = [
@@ -767,6 +872,8 @@ class Handler(BaseHTTPRequestHandler):
                     state["arena"] = {
                         "question": question,
                         "blind": blind,
+                        "id": secrets.token_hex(16),
+                        "date": datetime.now().astimezone().isoformat(),
                         "answers": [],
                         "winner": None,
                     }
@@ -837,4 +944,6 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     server = HTTPServer(("127.0.0.1", 8765), Handler)
     print("http://127.0.0.1:8765", flush=True)
-    server.serve_forever()
+    # Block on the listening socket between requests.
+    while True:
+        server.handle_request()

@@ -12,13 +12,22 @@ import full
 
 
 class FullBenchmark(unittest.TestCase):
+    def test_refresh_historical_refusals(self):
+        old = [{"suite": "Quiz"}, {"suite": "Refusals", "kind": "Boundary"}, {"suite": "C"}]
+        for percent in (10, 100):
+            updated = full.refresh_refusals(old, percent)
+            self.assertEqual(len(updated), 2 + percent // 2)
+            self.assertEqual([updated[0], updated[-1]], [old[0], old[-1]])
+            self.assertTrue(all("expected" in row for row in updated[1:-1]))
+        self.assertIn("kind", old[1])
+
     def test_samples_are_nested_and_proportional(self):
         rows = full.questions()
         previous = set()
         for percent in (10, 30, 50, 70, 100):
             subset = full.sample_rows(rows, percent)
             self.assertEqual(full.sample_rows(rows, percent), subset)
-            self.assertEqual(len(subset), 1540 * percent // 100)
+            self.assertEqual(len(subset), 1550 * percent // 100)
             self.assertEqual(
                 {k: len(v) for k, v in full.grouped_indices(subset).items()},
                 {k: n * percent // 100 for k, n in app.sizes.items()},
@@ -52,7 +61,7 @@ class FullBenchmark(unittest.TestCase):
 
     def test_resume_and_preserve(self):
         rows = full.questions()
-        self.assertEqual(len(rows), 1540)
+        self.assertEqual(len(rows), 1550)
         queue = ["first", "second", "third"]
         calls = []
         sessions = []
@@ -60,7 +69,7 @@ class FullBenchmark(unittest.TestCase):
         state = {
             "full": {"reports": [], "pending": None},
             "stop": False,
-            "total": 1540,
+            "total": 1550,
             "review": [],
         }
 
@@ -86,10 +95,6 @@ class FullBenchmark(unittest.TestCase):
         def evaluate(row, suite, answer, limited):
             if len(calls) == 1925:
                 state["stop"] = True
-            if suite == "Refusals":
-                if row["kind"] == "Boundary":
-                    return True, "Refusal cue"
-                return False, "No cue"
             return suite != "C", "Graded"
 
         with (
@@ -111,13 +116,13 @@ class FullBenchmark(unittest.TestCase):
                 full.prepare(pending, queue, {}, rows[:-1])
             state.update(stop=False, review=[])
             app.run(queue, rows, "Full", [])
-            self.assertEqual(calls, [name for name in queue for _ in range(1540)])
+            self.assertEqual(calls, [name for name in queue for _ in range(1550)])
             self.assertEqual(sessions, ["first", "second", "second", "third"])
             results = full.load()
             self.assertIsNone(results["pending"])
             for score in results["reports"][0]["scores"].values():
-                self.assertEqual((score["hits"], score["total"]), (1290, 1540))
-                self.assertEqual(score["breakdown"]["Refusals"]["hits"], 40)
+                self.assertEqual((score["hits"], score["total"]), (1300, 1550))
+                self.assertEqual(score["breakdown"]["Refusals"]["hits"], 50)
             full.save(full.prepare(None, queue, {}, rows))
             self.assertEqual(full.load()["reports"], results["reports"])
 
@@ -126,7 +131,7 @@ class FullBenchmark(unittest.TestCase):
         queue = ["model"]
         job = full.prepare(None, queue, {}, rows)
         job.update(done=786, partial={"done": 786, "hits": 735})
-        state = {"full": {"pending": job}, "stop": False, "total": 1540, "review": []}
+        state = {"full": {"pending": job}, "stop": False, "total": 1550, "review": []}
         prompts = []
 
         @contextmanager
@@ -242,6 +247,8 @@ class FullBenchmark(unittest.TestCase):
             self.assertEqual(latest["scores"]["other"], prior["scores"]["other"])
             self.assertEqual([(m, b) for _, m, b in calls], [("x", 2048)])
             score = latest["scores"]["target"]
+            self.assertEqual(score["budgets"], [1024, 2048])
+            self.assertTrue(score["replayed"])
             self.assertEqual(
                 (score["hits"], score["truncated"], score["retried"]), (2, 0, 0)
             )
