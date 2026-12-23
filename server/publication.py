@@ -61,7 +61,7 @@ def derive(score, model, categories):
     hits = sum(p["hits"] for p in parts)
     total = sum(p["total"] for p in parts)
     items = [
-        a
+        dict(a, index=i)
         for i in range(1, score["total"] + 1)
         if (a := full.record(score, model, i)) and a["category"] in categories
     ]
@@ -74,27 +74,27 @@ def derive(score, model, categories):
     return hits, total, stats, items
 
 
-PREAMBLE = r"""\documentclass[11pt,a4paper]{article}
-\usepackage[margin=22mm,headheight=14pt]{geometry}
+PREAMBLE = r"""\documentclass[10pt,a4paper]{article}
+\usepackage[margin=21mm,headheight=14pt]{geometry}
 \usepackage[T1]{fontenc}
-\usepackage{lmodern,booktabs,longtable,fancyhdr,pgfplots}
+\usepackage{lmodern,array,microtype,booktabs,longtable,fancyhdr,pgfplots}
 \pgfplotsset{compat=1.17}
-\definecolor{ink}{HTML}{152742}
+\definecolor{ink}{HTML}{202533}
 \definecolor{accent}{HTML}{036D70}
 \definecolor{muted}{HTML}{485E76}
 \pagestyle{fancy}\fancyhf{}
 \fancyhead[L]{\sffamily\small\bfseries\color{accent}LOCAL AI TESTER}
-\fancyhead[R]{\sffamily\small\color{muted}EXPERIMENTAL RESULTS}
+\fancyhead[R]{\sffamily\small\color{muted}INFERENCE STUDY}
 \fancyfoot[R]{\sffamily\small\thepage}
 \setlength{\parindent}{0pt}
-\setlength{\parskip}{7pt}
+\setlength{\parskip}{4pt}
 \setlength{\tabcolsep}{4pt}
-\linespread{1.09}
+\linespread{1.04}
 \raggedbottom
-\renewcommand{\arraystretch}{1.5}
+\renewcommand{\arraystretch}{1.24}
 \newcounter{plot}
 \newcommand{\plotcaption}[1]{\stepcounter{plot}\note{\textbf{Figure \theplot.} #1}}
-\newcommand{\heading}[1]{\par\addvspace{11mm}{\sffamily\Large\bfseries #1\par}\nopagebreak\vspace{3mm}}
+\newcommand{\heading}[1]{\par\addvspace{6mm}{\large\bfseries #1\par}\nopagebreak\vspace{1mm}}
 \newcommand{\note}[1]{\par{\small\color{muted}#1\par}}
 \begin{document}\color{ink}
 """
@@ -107,15 +107,16 @@ def curve(traces, xlabel, ylabel, caption, opts=""):
     plot = [
         r"""\par\begin{minipage}{\linewidth}\centering
 \begin{tikzpicture}
-\begin{axis}[width=.96\linewidth,height=78mm,axis lines*=left,
+\begin{axis}[width=.96\linewidth,height=64mm,axis lines*=left,
 axis line style={black!30},tick style={draw=none},ymajorgrids,
 grid style={black!10},font=\small\sffamily,scaled ticks=false,
-legend columns=1,legend style={/tikz/every even column/.append style={column sep=9pt},draw=none,font=\small\sffamily,at={(0.5,1.02)},anchor=south},
+legend columns=3,legend style={/tikz/every even column/.append style={column sep=9pt},draw=none,font=\small\sffamily,at={(0.5,1.02)},anchor=south},
 xlabel={"""
         + xlabel
         + "},ylabel={"
         + ylabel
         + "},"
+        + ("legend columns=1," if len(traces) > 3 else "")
         + opts
         + "]"
     ]
@@ -124,7 +125,7 @@ xlabel={"""
             continue
         coords = " ".join(f"({x:.5f},{y:.5f})" for x, y in points)
         mark = MARKS[i % len(MARKS)]
-        line = ["solid", "dashed", "dotted"][(i // len(COLORS)) % 3]
+        line = ["solid", "dashed", "densely dotted"][i % 3]
         step = max(1, len(points) // 9)
         plot.append(
             rf"\addplot+[color=m{i},{line},line width=1.35pt,mark={mark},mark repeat={step},mark size={3.5 if len(points) == 1 else 1.8}pt,mark options={{solid,fill=m{i}}}] coordinates {{{coords}}};\addlegendentry{{\csname legend{i}\endcsname}}"
@@ -166,6 +167,222 @@ def trace(items, key):
     return [(mean(x for x, _ in b), mean(y for _, y in b)) for b in bins.values()]
 
 
+def shared_observations(rows):
+    """Match archive positions, never the offset in a sparse list of answers."""
+    common = set.intersection(*({a["index"] for a in items} for *_, items in rows))
+    if not common:
+        return rows, 0
+    matched = []
+    for model, _, _, _, items in rows:
+        records = [a for a in items if a["index"] in common]
+        stats = full.timings(records)
+        stats["truncated"] = sum(a["limited"] for a in records)
+        matched.append(
+            (model, sum(a["hit"] for a in records), len(common), stats, records)
+        )
+    return matched, len(common)
+
+
+def active_seconds(item):
+    return sum(p.get("interval", 0) for p in item.get("samples", []))
+
+
+def throughput_series(items, elapsed=False):
+    """Pool decode durations in consecutive windows, excluding the first token."""
+    size = max(1, (len(items) + 99) // 100)
+    time = 0
+    points = []
+    for start in range(0, len(items), size):
+        block = items[start : start + size]
+        time += sum(active_seconds(a) for a in block)
+        rate = full.timings(block)["tps"]
+        if rate is not None:
+            points.append((time / 60 if elapsed else start + len(block), rate))
+    return points
+
+
+def timeline_section(rows, n):
+    timed = all(active_seconds(a) > 0 for *_, items in rows for a in items)
+    size = max(1, (n + 99) // 100)
+    out = [
+        r"\clearpage\section{Decode speed across the run}",
+        rf"Each point pools up to {size} successive answers. The rate is the number of decoded tokens after the first divided by their combined decode time. Windows retain archive order. A change in the question mix can also change the rate.",
+    ]
+    if all(a["tokens"] == 2 for *_, items in rows for a in items):
+        out.append(
+            r"\textbf{Short output constraint.} Every answer contains two tokens. Each contributes just one timed decode step. These rates should not be extrapolated to long-form generation."
+        )
+    for elapsed in (False, True):
+        if elapsed and not timed:
+            out.append(
+                r"\note{Active time is unavailable for part of the selection. Only the question-aligned series is shown.}"
+            )
+            continue
+        out.append(
+            curve(
+                [throughput_series(items, elapsed) for *_, items in rows],
+                "Recorded active minutes" if elapsed else "Shared question index",
+                "Tokens/s",
+                "Recorded time accumulates sampling intervals for the selected answers. Loading and gaps between captures are excluded. Shorter curves indicate earlier completion."
+                if elapsed
+                else "Aligned question windows. Compare vertical positions at a common question index to control for task order.",
+                "height=62mm,ymin=0,xmin=0",
+            )
+        )
+    out.append(r"""\subsection*{Throughput and service time}
+\begin{longtable}{p{52mm}rrrrr}\toprule
+Model & Tokens & First 10\% & Last 10\% & Minutes & Ans./min \\ \midrule\endhead""")
+    for i, (*_, items) in enumerate(rows):
+        k = max(1, len(items) // 10)
+        rates = [full.timings(part)["tps"] for part in (items[:k], items[-k:])]
+        minutes = sum(map(active_seconds, items)) / 60
+        values = [
+            str(sum(a["tokens"] for a in items)),
+            *(str(r) if r is not None else "--" for r in rates),
+            f"{minutes:.2f}" if timed else "--",
+            f"{len(items) / minutes:.1f}" if timed else "--",
+        ]
+        out.append(legend(i) + " & " + " & ".join(values) + r" \\")
+    out.append(
+        r"\bottomrule\end{longtable}\note{Tokens include the first token of each retained answer. The first and last windows report pooled tokens/s. Answers per minute include waiting for the first token.}"
+    )
+    return out
+
+
+def evidence_section(rows, n):
+    """Only compare item-level outcomes where the archive positions match."""
+    out = [
+        r"\clearpage\section{Question-level analysis}",
+        rf"The following comparisons use {n} common answers per model. The same questions are aligned by their catalog positions. Each row describes a different view of the same observations.",
+    ]
+    groups = list(dict.fromkeys(a["category"] for a in rows[0][-1]))
+    out.append(r"""\subsection*{Performance by workload}
+\begin{longtable}{p{50mm}rrrrr}\toprule
+Model & Correct & Tokens/s & TTFT (ms) & Capped & Retries \\ \midrule\endhead""")
+    for category in groups:
+        out.append(r"\multicolumn{6}{l}{\bfseries " + escape(category) + r"}\\*")
+        for i, (*_, items) in enumerate(rows):
+            pool = [a for a in items if a["category"] == category]
+            stats = full.timings(pool)
+            values = [
+                f"{sum(a['hit'] for a in pool)}/{len(pool)}",
+                str(stats["tps"] or "--"),
+                str(stats["ttft"]),
+                str(sum(a["limited"] for a in pool)),
+                str(sum(len(a.get("attempts", [])) for a in pool)),
+            ]
+            out.append(legend(i) + " & " + " & ".join(values) + r" \\")
+        out.append(r"\addlinespace")
+    out.append(
+        r"\bottomrule\end{longtable}\note{TTFT is mean time to the first token. Capped counts retained answers reaching the output limit. Retries count preceding attempts stored with those answers.}"
+    )
+    if len(rows) > 1:
+        out.append(r"""\subsection*{Where models disagree}
+\begin{longtable}{p{42mm}p{42mm}rrrr}\toprule
+Model A & Model B & Both & A only & B only & Neither \\ \midrule\endhead""")
+        for i, (*_, left) in enumerate(rows):
+            for j in range(i + 1, len(rows)):
+                counts = [0] * 4
+                for a, b in zip(left, rows[j][-1]):
+                    counts[2 * int(a["hit"]) + int(b["hit"])] += 1
+                out.append(
+                    legend(i)
+                    + " & "
+                    + legend(j)
+                    + " & "
+                    + " & ".join(map(str, reversed(counts)))
+                    + r" \\"
+                )
+        out.append(
+            r"\bottomrule\end{longtable}\note{Each pair partitions the shared questions by which models answered correctly. Both and neither refer to correctness, irrespective of the exact text.}"
+        )
+    return out
+
+
+def diagnostics_section(rows, n):
+    """Describe shared errors and host telemetry without imputing missing data."""
+    out = [
+        r"\clearpage\section{Error patterns and operating conditions}",
+        rf"All counts below use the same {n} questions. A shared error means that every selected model failed the item, even if they gave different answers.",
+    ]
+    by_category = {}
+    for answers in zip(*(items for *_, items in rows)):
+        hits = sum(a["hit"] for a in answers)
+        counts = by_category.setdefault(answers[0]["category"], [0, 0, 0])
+        counts[0 if hits == len(rows) else 1 if hits else 2] += 1
+    out.append(r"""\subsection*{Agreement by category}
+\begin{longtable}{lrrr}\toprule
+Category & All correct & Mixed & All incorrect \\ \midrule\endhead""")
+    for title, counts in by_category.items():
+        out.append(escape(title) + " & " + " & ".join(map(str, counts)) + r" \\")
+    out.append(
+        r"\midrule Total & "
+        + " & ".join(str(sum(values)) for values in zip(*by_category.values()))
+        + r" \\ \bottomrule\end{longtable}"
+    )
+    out.append(r"""\subsection*{Largest source of errors per model}
+\begin{longtable}{l l r r}\toprule Model & Category & Errors & Share of errors \\ \midrule\endhead""")
+    for i, (*_, items) in enumerate(rows):
+        errors = {
+            c: sum(not a["hit"] for a in items if a["category"] == c)
+            for c in by_category
+        }
+        total = sum(errors.values())
+        worst = max(errors, key=errors.get)
+        if total:
+            out.append(
+                legend(i)
+                + " & "
+                + escape(worst)
+                + rf" & {errors[worst]}/{total} & {100 * errors[worst] / total:.1f}\% \\"
+            )
+        else:
+            out.append(legend(i) + r" & No errors & 0 & -- \\")
+    out.append(
+        r"\bottomrule\end{longtable}\note{This measures contribution to the error count. Larger categories can account for more errors even if their accuracy is higher. Ties use the first category in archive order.}"
+    )
+
+    def temperatures(item):
+        return [s["temp"] for s in item.get("samples", []) if s.get("temp") is not None]
+
+    if not all(temperatures(a) for *_, items in rows for a in items):
+        out.append(
+            r"\note{A full temperature trace is unavailable for this selection.}"
+        )
+        return out
+    step = (n + 99) // 100
+    series = []
+    out.append(r"""\subsection*{Host temperature}
+\begin{longtable}{lrrr}\toprule Model & Minimum & Mean & Maximum \\ \midrule\endhead""")
+    for i, (*_, items) in enumerate(rows):
+        readings = [temperatures(a) for a in items]
+        values = [t for group in readings for t in group]
+        out.append(
+            legend(i)
+            + rf" & {min(values):.1f} & {mean(values):.1f} & {max(values):.1f} \\"
+        )
+        series.append(
+            [
+                (
+                    min(n, j + step),
+                    mean(mean(group) for group in readings[j : j + step]),
+                )
+                for j in range(0, n, step)
+            ]
+        )
+    out.append(r"\bottomrule\end{longtable}")
+    out.append(
+        curve(
+            series,
+            "Shared question index",
+            r"Temperature ($^\circ$C)",
+            "Host sensor readings in degrees Celsius. The plot averages question means. Table statistics use all samples. Background activity and run order affect readings, so these data alone cannot establish thermal throttling.",
+            "height=56mm",
+        )
+    )
+    return out
+
+
 def source(report, data):
     models = list(dict.fromkeys(data["models"]))
     cats = list(dict.fromkeys(data["categories"]))
@@ -176,8 +393,11 @@ def source(report, data):
     rows = [(m, *derive(scores[m], m, cats)) for m in models]
     rows.sort(key=lambda r: -r[1] / r[2])
     n = rows[0][2]
+    detail, shared = shared_observations(rows)
+    scope = shared or n
     unavailable = []
     for section, label in [
+        ("timeline", "decode speed over time"),
         ("progress", "cumulative accuracy"),
         ("latency", "latency"),
         ("rate", "throughput"),
@@ -187,52 +407,91 @@ def source(report, data):
         if section not in include:
             continue
         if section in {"cpu", "ram"}:
-            available = any(
-                sample.get(section) is not None
-                for *_, items in rows
-                for a in items
-                for sample in a.get("samples", [])
-            )
-            snapshot = any(
-                n == scores[m]["total"]
-                and scores[m].get("metrics", {}).get(section) is not None
-                for m, *_ in rows
-            )
-            if snapshot:
-                continue
+            available = all(trace(items, section) for *_, items in detail)
+            if (
+                not available
+                and (scope == n or len(rows) == 1)
+                and all(
+                    n == scores[m]["total"]
+                    and scores[m].get("metrics", {}).get(section) is not None
+                    for m, *_ in rows
+                )
+            ):
+                continue  # Final readings only, without a partial chart.
         elif section == "progress":
-            available = any(len(items) == n for *_, items in rows)
+            available = all(len(items) == scope for *_, items in detail)
         else:
-            available = any(
-                distribution(items, "rate" if section == "rate" else "first")
-                for *_, items in rows
+            available = all(
+                distribution(
+                    items, "rate" if section in {"rate", "timeline"} else "first"
+                )
+                for *_, items in detail
             )
-        if not available:
+        if not available or not shared:
             unavailable.append(label)
             include.remove(section)
     noun = "model" if len(rows) == 1 else "models"
     out = [
         PREAMBLE,
         r"\fancyfoot[L]{\small\sffamily\color{muted}Local model benchmark}",
-        r"{\LARGE\bfseries Local language model benchmark}\par",
-        rf"\textsf{{{len(rows)} {noun} \quad / \quad {n} questions per model \quad / \quad "
-        + escape(", ".join(cats))
-        + r"}\par",
-        r"\heading{Models and inference engines}",
+        r"\begin{center}\rule{\linewidth}{1.4pt}\par{\LARGE\bfseries Local language models under a shared workload}\par\rule{\linewidth}{.6pt}",
+        r"\small\sffamily "
+        + escape(report.get("date", "")[:10])
+        + r"\quad / \quad Run "
+        + escape(report.get("id", "")[:12])
+        + r"\end{center}",
+        r"\begin{abstract}",
+        f"We evaluate {len(rows)} {noun} over {n} questions per model across "
+        + (f"{len(cats)} categories." if len(cats) > 1 else escape(cats[0]) + "."),
     ]
+    if "scores" in include:
+        out.append(
+            escape(rows[0][0].split(" · ")[0])
+            + (
+                " records the highest observed score of "
+                if len(rows) > 1
+                else " scores "
+            )
+            + rf"{rows[0][1]}/{n} ({100 * rows[0][1] / n:.1f}\%)."
+        )
+        if len(rows) > 1:
+            out.append(
+                f"The difference between the two highest scores is {rows[0][1] - rows[1][1]} points."
+            )
+    if shared and include & {"speed", "timeline", "rate"}:
+        fastest = max(detail, key=lambda row: row[3].get("tps") or 0)
+        if fastest[3].get("tps"):
+            out.append(
+                escape(fastest[0].split(" · ")[0])
+                + (
+                    " has the highest observed decode rate at "
+                    if len(rows) > 1
+                    else " decodes at "
+                )
+                + f"{fastest[3]['tps']:.2f} tokens/s on {scope} archived answers."
+            )
+    out.extend(
+        [
+            r"\end{abstract}",
+            r"\section{Experimental setup}",
+            r"\subsection*{Models and inference engines}",
+        ]
+    )
+    short_names = [escape(m.split(" · ")[0]) for m, *_ in rows]
     names = [escape(m.partition(" — ")[0].replace(" · ", " ")) for m, *_ in rows]
     for i, (m, *_) in enumerate(rows):
         label = names[i]
         if names.count(label) > 1:
             label += f" (variant {names[:i].count(label) + 1})"
         engine = escape(m.partition(" — ")[2])
-        out.append(rf"\expandafter\def\csname legend{i}\endcsname{{{label}}}")
+        key = short_names[i] if short_names.count(short_names[i]) == 1 else label
+        out.append(rf"\expandafter\def\csname legend{i}\endcsname{{{key}}}")
         out.append(
             rf"\definecolor{{m{i}}}{{HTML}}{{{COLORS[i % len(COLORS)]}}}\textcolor{{m{i}}}{{\sffamily\bfseries {label}}}"
             + (r" \quad " + engine if engine else "")
             + r"\par"
         )
-    out.append(r"\heading{Test system}")
+    out.append(r"\subsection*{Test system}")
     if not report.get("system"):
         out.append(
             r"\note{System recorded at export. The original run did not save its hardware configuration.}"
@@ -247,15 +506,27 @@ def source(report, data):
         separator = r" \enspace / \enspace "
         lines = [separator.join(values[:split]), separator.join(values[split:])]
         out.append(
-            r"\par\addvspace{5mm}{\raggedright\textcolor{accent}{\textsf{\textbf{"
+            r"\par\addvspace{2mm}{\raggedright\textcolor{accent}{\textsf{\textbf{"
             + escape(title)
             + r"}}}\par\nopagebreak "
             + r"\\ ".join(filter(None, lines))
             + r"\par}"
         )
+    if report.get("historical"):
+        out.append(
+            r"\note{Historical totals retain the original category assignments and exercise counts.}"
+        )
+    if scope < n:
+        out.append(
+            rf"\note{{Accuracy totals cover {n} questions. The speed index, timing, resource and progress charts use the same {scope} questions with archived answers for every selected model.}}"
+        )
+    if scope < n and len(rows) == 1:
+        out.append(
+            rf"\note{{No matching observations were saved for {n - scope} questions. Resource coverage is relative to all {n} selected questions.}}"
+        )
     if unavailable:
         out.append(
-            r"\note{No matching observations were archived for "
+            r"\note{No matching observations across all selected models for "
             + ", ".join(unavailable)
             + ".}"
         )
@@ -267,25 +538,38 @@ def source(report, data):
         out.append(
             r"\note{This report combines runs. Generation settings and host load may differ between models.}"
         )
-    if include & {"scores", "comparison"}:
-        out.append(r"\clearpage")
     if "scores" in include:
         out.extend(
             columns(
                 "Overall accuracy",
                 [(i, 100 * h / n, f"{h}/{n}") for i, (_, h, *_) in enumerate(rows)],
-                height=58,
+                height=44,
             )
         )
-    if "comparison" in include:
-        out.extend(comparison_section(rows, n))
+    if include & {"scores", "comparison"}:
+        out.append(r"\clearpage\section{Comparative results}")
     if "scores" in include:
         out.extend(accuracy_section(rows, cats, scores, n))
+    if "comparison" in include:
+        out.extend(comparison_section(detail, scope))
+    if "timeline" in include:
+        out.extend(timeline_section(detail, scope))
+    if "speed" in include and shared and all(len(r[-1]) == scope for r in detail):
+        out.extend(evidence_section(detail, scope))
     if "speed" in include:
-        out.append(r"\clearpage")
-        out.extend(speed_section(rows, scores, n))
-    out.extend(profiles_section(rows, include, n))
-    out.extend(resources_section(rows, scores, include, n))
+        out.append(r"\clearpage\section{Inference and accuracy profiles}")
+        out.extend(speed_section(detail, scores, scope))
+    out.extend(profiles_section(detail, include, scope))
+    out.extend(
+        resources_section(detail, scores, include, n if len(rows) == 1 else scope)
+    )
+    if "diagnostics" in include:
+        if shared and all(len(r[-1]) == scope for r in detail):
+            out.extend(diagnostics_section(detail, scope))
+        else:
+            out.append(
+                r"\note{Error patterns require matching per-question records for the selected models.}"
+            )
     out.append(r"\end{document}")
     return "\n".join(out)
 
@@ -300,7 +584,7 @@ def columns(title, values, height=48, comparison=False):
         panel = values[start : start + 3]
         width = 150 / len(panel)
         yield (
-            r"\par\addvspace{11mm}\begin{minipage}{\linewidth}\heading{"
+            r"\par\addvspace{6mm}\begin{minipage}{\linewidth}\heading{"
             + title
             + r"}\centering"
         )
@@ -323,7 +607,13 @@ def columns(title, values, height=48, comparison=False):
                     (x, speed, "orange!75!black"),
                     (x + 14, value, "accent"),
                 ]
-                label += rf"\\[3pt]\textcolor{{accent}}{{\bfseries {value:.1f} / 100}}"
+                if value is None:
+                    bars = [(x, accuracy, "muted")]
+                    label += r"\\[3pt]\textcolor{muted}{Speed unavailable}"
+                else:
+                    label += (
+                        rf"\\[3pt]\textcolor{{accent}}{{\bfseries {value:.1f} / 100}}"
+                    )
             else:
                 bars = [(x, value, f"m{i}")]
                 label += rf"\\[2pt]\textcolor{{muted}}{{{details[0]} correct}}"
@@ -333,12 +623,11 @@ def columns(title, values, height=48, comparison=False):
                 yield rf"\fill[{color}] ({center - half},0) rectangle ({center + half},{score:.5f});"
                 yield rf"\node[above,font=\sffamily\footnotesize\bfseries] at ({center},{score:.5f}) {{{text}}};"
             yield rf"\node[below=2mm,align=center,text width={width - 2}mm] at ({x},0) {{{label}}};"
-        yield r"\end{tikzpicture}\end{minipage}\par\vspace{3mm}"
+        yield r"\end{tikzpicture}\end{minipage}\par\vspace{1mm}"
 
 
 def accuracy_section(rows, cats, scores, n):
-    out = [r"\clearpage"]
-    labels = {c: escape(c) for c in cats}
+    out = []
     gaps = {
         c: [
             100 * scores[m]["breakdown"][c]["hits"] / scores[m]["breakdown"][c]["total"]
@@ -357,17 +646,33 @@ def accuracy_section(rows, cats, scores, n):
     out.append(
         r"\note{One point per correct answer. Code must pass every hidden case. Unclear answers receive zero credit. Results describe this fixed question set.}"
     )
-    for c in cats:
-        parts = [scores[m]["breakdown"][c] for m, *_ in rows]
-        out.extend(
-            columns(
-                labels[c],
-                [
-                    (i, gaps[c][i], f"{part['hits']}/{part['total']}")
-                    for i, part in enumerate(parts)
-                ],
+    for start in range(0, len(rows), 3):
+        panel = rows[start : start + 3]
+        out.append(
+            r"\begin{longtable}{p{45mm}"
+            + "r" * len(panel)
+            + r"}\toprule Category & "
+            + " & ".join(
+                r"\multicolumn{1}{p{34mm}}{\raggedleft "
+                + legend(start + i)
+                + r"\arraybackslash}"
+                for i in range(len(panel))
             )
+            + r" \\ \midrule\endhead"
         )
+        for c in cats:
+            cells = []
+            for m, *_ in panel:
+                part = scores[m]["breakdown"][c]
+                cell = f"{part['hits']}/{part['total']} correct"
+                if part["hits"] / part["total"] * 100 >= max(gaps[c]) - 1e-8:
+                    cell = r"\textbf{" + cell + "}"
+                cells.append(cell)
+            out.append(escape(c) + " & " + " & ".join(cells) + r" \\")
+        out.append(r"\bottomrule\end{longtable}")
+    out.append(
+        r"\note{Bold entries mark the highest observed accuracy in each row, including ties. Category sizes vary, so each category contributes in proportion to its number of questions.}"
+    )
     return out
 
 
@@ -402,6 +707,8 @@ def comparison_section(rows, n):
     ]
     if not measured:
         return [r"\note{No decoding rates are available for this selection.}"]
+    if len(measured) < 2:
+        return [r"\note{A relative speed index requires at least two measured models.}"]
     fastest = max(rate for _, rate, _ in measured)
     values = []
     for i, rate, accuracy in measured:
@@ -409,9 +716,21 @@ def comparison_section(rows, n):
         index = 2 * speed * accuracy / (speed + accuracy)
         values.append((i, index, accuracy, speed))
     values.sort(key=lambda row: -row[1])
-    out = list(columns("Speed and accuracy index", values, height=62, comparison=True))
+    values.extend(
+        (i, None, 100 * h / n, None)
+        for i, (_, h, _, stats, _) in enumerate(rows)
+        if not (stats.get("tps") or 0) > 0
+    )
+    out = list(
+        columns(
+            f"Speed and accuracy index ({n} questions)",
+            values,
+            height=62,
+            comparison=True,
+        )
+    )
     out.append(
-        rf"\note{{Models are ranked by the harmonic mean of accuracy and relative speed. All three measures use a 0 to 100 scale. The fastest model sets the speed reference at {fastest:.1f} tokens/s. Models without timing data are omitted.}}"
+        rf"\note{{Models are ranked by the harmonic mean of accuracy and relative speed. All three measures use a 0 to 100 scale. The fastest model sets the speed reference at {fastest:.1f} tokens/s. The index uses {n} questions per model.}}"
     )
     return out
 
@@ -432,7 +751,7 @@ def profiles_section(rows, include, n):
             "Cumulative accuracy",
             "Question index",
             r"Correct (\%)",
-            "Running fraction correct in benchmark order. Shifts may reflect a change in category.",
+            "Running fraction correct in the shared archive order. Shifts may reflect a change in category.",
         ),
         (
             "first",
@@ -463,11 +782,13 @@ def profiles_section(rows, include, n):
             if "speed" not in include:
                 out.append(r"\clearpage")
             out.append(
-                r"\note{Only archived responses contribute to the following curves. Percentiles range from 1 to 99.}"
+                rf"\note{{Analysis scope: {n} questions per model. Percentiles range from 1 to 99.}}"
             )
             started = True
+        if key == "first" and "progress" in include and "rate" in include:
+            out.append(r"\clearpage\section{Response latency}")
         out.append(
-            r"\par\addvspace{11mm}\begin{minipage}{\linewidth}\heading{" + title + "}"
+            r"\par\addvspace{6mm}\begin{minipage}{\linewidth}\heading{" + title + "}"
         )
         out.append(
             curve(
@@ -475,9 +796,9 @@ def profiles_section(rows, include, n):
                 xlabel,
                 ylabel,
                 caption,
-                "height=68mm,ymin=0,ymax=105"
+                "height=60mm,ymin=0,ymax=105"
                 if key == "progress"
-                else "height=68mm,ymin=0,xmin=0,xmax=100",
+                else "height=60mm,ymin=0,xmin=0,xmax=100",
             )
         )
 
@@ -495,6 +816,51 @@ def profiles_section(rows, include, n):
                         + r" \\"
                     )
             out.append(r"\bottomrule\end{longtable}")
+            if "timeline" in include and n > 1 and all(len(r[-1]) == n for r in rows):
+                out.extend(latency_evolution(rows, n))
+    return out
+
+
+def latency_evolution(rows, n):
+    size = max(1, (n + 99) // 100)
+    series = []
+    for *_, items in rows:
+        series.append(
+            [
+                (min(i + size, n), 1000 * mean(a["first"] for a in items[i : i + size]))
+                for i in range(0, len(items), size)
+            ]
+        )
+    out = [
+        r"\heading{First-token latency across the run}",
+        curve(
+            series,
+            "Shared question index",
+            "Milliseconds",
+            f"Mean waiting time per window of up to {size} questions. A larger value means a longer wait before any output is visible.",
+            "height=62mm,ymin=0",
+        ),
+    ]
+    if all(active_seconds(a) > 0 for *_, items in rows for a in items):
+        out.append(r"""\subsection*{Where the time goes}
+\begin{longtable}{lrrrr}\toprule
+Model & Active (s) & First tokens (s) & Decode (s) & Correct/min \\ \midrule\endhead""")
+        for i, (*_, items) in enumerate(rows):
+            active = sum(map(active_seconds, items))
+            wait = sum(a["first"] for a in items)
+            decode = sum(
+                (a["tokens"] - 1) / a["rate"]
+                for a in items
+                if a["rate"] and a["tokens"] > 1
+            )
+            correct = sum(a["hit"] for a in items)
+            out.append(
+                legend(i)
+                + rf" & {active:.1f} & {wait:.1f} & {decode:.1f} & {60 * correct / active:.2f} \\"
+            )
+        out.append(
+            r"\bottomrule\end{longtable}\note{Active time includes capture overhead and any repeated attempts. First-token and decode durations describe the retained outputs only. Correct answers per minute use active time.}"
+        )
     return out
 
 
@@ -504,7 +870,7 @@ def resources_section(rows, scores, include, n):
     if hardware:
         out.append(r"\clearpage")
         out.append(
-            r"\heading{Host resource utilization}\note{CPU is the busy fraction across all logical processors. RAM is total minus available memory. Both include other applications. Final readings are single observations and cannot establish average model cost.}"
+            r"\section{Host resource utilization}\note{CPU is the busy fraction across all logical processors. RAM is total minus available memory. Both include other applications. Final readings are single observations and cannot establish average model cost.}"
         )
         for key, label, unit in [
             ("cpu", "Processor load", r"Busy (\%)"),
@@ -512,9 +878,28 @@ def resources_section(rows, scores, include, n):
         ]:
             if key not in hardware:
                 continue
-            if key == "ram" and "cpu" in hardware:
-                out.append(r"\clearpage")
+
             traces = [trace(items, key) for *_, items in rows]
+            # Align different inference speeds by question when coverage is complete.
+            aligned = len(rows) > 1 and all(
+                any(p.get(key) is not None for p in a.get("samples", []))
+                for *_, items in rows
+                for a in items
+            )
+            if aligned:
+                traces = []
+                step = (n + 159) // 160
+                for *_, items in rows:
+                    averages = [
+                        mean(p[key] for p in a["samples"] if p.get(key) is not None)
+                        for a in items
+                    ]
+                    traces.append(
+                        [
+                            (min(i + step, n), mean(averages[i : i + step]))
+                            for i in range(0, n, step)
+                        ]
+                    )
             out.append(r"\heading{" + label + "}")
             out.append(
                 r"\begin{longtable}{p{53mm}rrrr}\toprule Model & Final ("
@@ -527,6 +912,15 @@ def resources_section(rows, scores, include, n):
                     if n == scores[m]["total"]
                     else None
                 )
+                if final is None and items:
+                    final = next(
+                        (
+                            p[key]
+                            for p in reversed(items[-1].get("samples", []))
+                            if p.get(key) is not None
+                        ),
+                        None,
+                    )
                 groups = [
                     [p[key] for p in a.get("samples", []) if p.get(key) is not None]
                     for a in items
@@ -539,14 +933,25 @@ def resources_section(rows, scores, include, n):
                     + r" \\"
                 )
             out.append(r"\bottomrule\end{longtable}")
-            if any(traces):
+            if all(traces):
+                axis = "ymin=0"
+                if key == "cpu":
+                    # Preserve a labelled percentage scale while separating close traces.
+                    readings = [v for series in traces for _, v in series]
+                    low = max(0, int(min(readings) // 5) * 5 - 5)
+                    high = min(100, int(max(readings) // 5) * 5 + 10)
+                    axis = f"ymin={low},ymax={high}"
                 out.append(
                     curve(
                         traces,
-                        "Recorded active time (s)",
+                        "Shared question index"
+                        if aligned
+                        else "Recorded active time (s)",
                         unit,
-                        "Only sampled questions are shown. Gaps between sessions are excluded. Dense traces show mean readings in up to 160 time bins. Table statistics use raw samples.",
-                        "ymin=0,ymax=100" if key == "cpu" else "ymin=0",
+                        "Curves align models by question, averaging per-question readings in up to 160 bins. Tables use raw samples."
+                        if aligned
+                        else "Only sampled questions are shown. Gaps between sessions are excluded. Dense traces show mean readings in up to 160 time bins. Table statistics use raw samples.",
+                        "height=54mm," + axis,
                     )
                 )
 
@@ -559,19 +964,21 @@ def pdf(report, data):
         path = Path(tmp) / "benchmark.tex"
         path.write_text(tex)
         try:
-            subprocess.run(
-                [
-                    "pdflatex",
-                    "-no-shell-escape",
-                    "-halt-on-error",
-                    "-interaction=batchmode",
-                    path.name,
-                ],
-                cwd=tmp,
-                timeout=45,
-                stdout=subprocess.DEVNULL,
-                check=True,
-            )
+            command = [
+                "pdflatex",
+                "-no-shell-escape",
+                "-halt-on-error",
+                "-interaction=batchmode",
+                path.name,
+            ]
+            for _ in range(2):
+                subprocess.run(
+                    command, cwd=tmp, timeout=45, stdout=subprocess.DEVNULL, check=True
+                )
+                if "Table widths have changed" not in path.with_suffix(
+                    ".log"
+                ).read_text(errors="replace"):
+                    break
         except (OSError, subprocess.SubprocessError) as exc:
             raise ValueError(
                 "PDF compilation failed. Check the TeX Live installation."

@@ -62,9 +62,9 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.wait_for_selector("#questionsList summary")
     assert page.locator("#questionsList summary").count() == 20
     page.select_option("#questionCategory", "C")
-    page.wait_for_selector("#questionsList summary:has-text('#601')")
+    page.wait_for_selector("#questionsList summary:has-text('#551')")
     page.click("#next")
-    page.wait_for_selector("#questionsList summary:has-text('#621')")
+    page.wait_for_selector("#questionsList summary:has-text('#571')")
     page.click("[data-page=system]")
     page.wait_for_selector("#specs dt")
     assert app.state["system"]["Platform"]["OS"] in page.inner_text("#specs")
@@ -109,9 +109,23 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     ]
     page.reload()
     page.click("#configureRun")
+    assert page.input_value("#samplePercent") == "100"
+    page.select_option("#samplePercent", "10")
+    page.locator("#runModels input").last.uncheck()
+    assert "154 questions each" in page.inner_text("#fullScope")
+    assert "308 answers" in page.inner_text("#fullScope")
+    page.locator("#runModels input").last.check()
+    page.select_option("#samplePercent", "100")
     page.click("#fullRun")
     page.wait_for_selector("#fullScores tbody tr", timeout=12000)
     assert page.locator("#fullScores tbody tr").count() == 3
+    assert page.locator(".scoreMeter").count() == 3 * len(app.sizes)
+    for width in (390, 1080, 1440, 1920, 1280):
+        page.set_viewport_size({"width": width, "height": 800})
+        assert page.locator("#fullScores").evaluate(
+            "e => e.scrollWidth <= e.clientWidth"
+        )
+        assert page.locator(".scoreTotal").first.is_visible()
     page.reload()
     page.wait_for_selector("#fullScores tbody tr")
     reports = app.full.load()["reports"]
@@ -125,7 +139,14 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.wait_for_selector("#questionsList article")
     assert page.locator("#questionsList article").count() == 3
     assert page.locator("#questionsList article:is(.passed,.failed)").count() == 3
+    assert not page.locator("#questionsList article details").count()
+    page.click("[data-page=history]")
+    page.locator("#historyList summary").first.click()
+    assert page.locator("#historyList tbody tr").count() == len(app.sizes) + 1
+    page.click("#historyList button:has-text('Build report')")
+    assert page.input_value("#pdfReport") == reports[0]["id"]
     page.click("[data-page=home]")
+    assert not page.locator("#dashboardReport").count()
     page.once("dialog", lambda dialog: dialog.accept())
     page.click("#configureRun")
     page.click("[data-scope=model]")
@@ -143,7 +164,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     merged, source, _ = app.full.load()["reports"]
     assert merged["category"] == "Quiz"
     for model, score in merged["scores"].items():
-        assert score["total"] == 4
+        assert score["total"] == len(app.sizes)
         assert score["breakdown"] == source["scores"][model]["breakdown"]
         assert all(a["samples"] for a in app.full.answers(score, model))
     page.click("[data-page=reports]")

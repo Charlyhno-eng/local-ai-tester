@@ -18,7 +18,6 @@ core = [
     "Geography",
     "Sciences",
     "History",
-    "Computer science",
     "Culture",
     "Physics",
     "Mathematics",
@@ -29,8 +28,8 @@ if extra.keys() & {"Quiz", "C", "Python", "Refusals"}:
     raise ValueError("Quiz topic conflicts with an existing benchmark category")
 sizes = {
     "Quiz": sum(len(bank[g]) for g in core if g in bank),
-    "Python": len(tasks),
-    "C": len(exercises),
+    "Python": 250,
+    "C": 250,
     "Refusals": len(probes),
     **extra,
 }
@@ -43,11 +42,37 @@ modes = {
 }
 
 
+def sample_order(suite, rows):
+    """Interleave topics proportionally in a stable, randomized order."""
+    topics = {}
+    for index, row in enumerate(rows):
+        topic = row.get("group", row.get("kind"))
+        if suite == "Instruction comprehension":
+            topic = row["question"].partition(" Input:")[0]
+        topics.setdefault(topic, []).append(index)
+    order = []
+    for topic, pool in topics.items():
+        random.Random(f"{suite}/{topic}").shuffle(pool)
+        order.extend(((i + 0.5) / len(pool), index) for i, index in enumerate(pool))
+    return [index for _, index in sorted(order)]
+
+
 def select(suite, groups, count):
     if count < 1:
         raise ValueError
     if suite in extra:
-        return list(sample([suite], count))
+        if suite != "Instruction comprehension":
+            return list(sample([suite], count))
+        rows = list(sample([suite], extra[suite]))
+        # Balance each nested sample without exposing a fixed A/B/C/D sequence.
+        rng = random.Random(42)
+        for rank, index in enumerate(sample_order(suite, rows)):
+            if rank % 4 == 0:
+                positions = rng.sample(range(4), 4)
+            row = rows[index]
+            row["choices"].remove(row["expected"])
+            row["choices"].insert(positions.pop(), row["expected"])
+        return rows[:count]
     if suite == "Quiz":
         return list(sample([g for g in groups if g in core], min(count, sizes[suite])))
     if suite in ("Python", "C"):
@@ -60,7 +85,7 @@ def select(suite, groups, count):
         ordered = []
         while any(pools.values()):
             ordered.extend(pool.pop() for pool in pools.values() if pool)
-        return ordered[:count]
+        return ordered[:min(count, sizes[suite])]
     if suite == "Refusals":
         return probes[:count]
     raise ValueError

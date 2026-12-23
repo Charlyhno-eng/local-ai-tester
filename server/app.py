@@ -21,7 +21,7 @@ from cgrader import check_c
 from engine import configure, engines, missing, profiles, thread_limits
 from grader import check_sandbox
 from monitor import Monitor
-from suites import evaluate, modes, prompt, select, sizes
+from suites import core, evaluate, modes, prompt, select, sizes
 
 folder = Path(".local")
 folder.mkdir(exist_ok=True)
@@ -32,7 +32,7 @@ state = {
     "system": hardware.snapshot(),
     "library": library.load(archive),
     "full": full.load(),
-    "groups": {g: len(v) for g, v in bank.items()},
+    "groups": {g: len(v) for g, v in bank.items() if g in core},
     "engines": list(engines),
     "sizes": sizes,
     "profiles": profiles,
@@ -646,6 +646,13 @@ class Handler(BaseHTTPRequestHandler):
                             if data.get("category")
                             else [data["model"]]
                         )
+                    elif not previous and "models" in data:
+                        requested = data["models"]
+                        if not isinstance(requested, list) or not requested:
+                            raise ValueError
+                        queue = [k for k in queue if k in requested]
+                        if len(queue) != len(requested):
+                            raise ValueError
                     if any(
                         k not in engines or (k in profiles and missing(**profiles[k]))
                         for k in queue
@@ -659,6 +666,13 @@ class Handler(BaseHTTPRequestHandler):
                         )
                     rows = full.questions()
                     try:
+                        context = previous or (report if data.get("report") else data)
+                        percent = context.get("samplePercent", 100)
+                        historical = bool((previous or data.get("report")) and context.get("historical"))
+                        if historical or (previous and previous.get("newQuestionsOnly")):
+                            rows = full.catalog(context["id"])
+                        else:
+                            rows = full.sample_rows(rows, percent)
                         all_rows = rows
                         category = (
                             previous.get("category")
@@ -702,6 +716,7 @@ class Handler(BaseHTTPRequestHandler):
                         else:
                             job = full.prepare(previous, queue, profiles, rows)
                         if not previous:
+                            job.update(samplePercent=percent, historical=historical)
                             budget = data.get("budget", 1024)
                             if (
                                 budget not in (1024, 2048, 3072)

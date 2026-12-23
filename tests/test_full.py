@@ -12,6 +12,29 @@ import full
 
 
 class FullBenchmark(unittest.TestCase):
+    def test_samples_are_nested_and_proportional(self):
+        rows = full.questions()
+        previous = set()
+        for percent in (10, 30, 50, 70, 100):
+            subset = full.sample_rows(rows, percent)
+            self.assertEqual(full.sample_rows(rows, percent), subset)
+            self.assertEqual(len(subset), 1540 * percent // 100)
+            self.assertEqual(
+                {k: len(v) for k, v in full.grouped_indices(subset).items()},
+                {k: n * percent // 100 for k, n in app.sizes.items()},
+            )
+            counts = [0] * 4
+            for row in subset:
+                if row["suite"] == "Instruction comprehension":
+                    counts[row["choices"].index(row["expected"])] += 1
+            self.assertLessEqual(max(counts) - min(counts), 1)
+            current = {id(r) for r in subset}
+            self.assertTrue(previous < current)
+            previous = current
+        for invalid in (0, 25, True, "100"):
+            with self.assertRaises(ValueError):
+                full.sample_rows(rows, invalid)
+
     def test_poll_only_fetches_changed_reports_and_visible_charts(self):
         state = {
             "full": {"reports": [{"id": "current"}]},
@@ -29,7 +52,7 @@ class FullBenchmark(unittest.TestCase):
 
     def test_resume_and_preserve(self):
         rows = full.questions()
-        self.assertEqual(len(rows), 940)
+        self.assertEqual(len(rows), 1540)
         queue = ["first", "second", "third"]
         calls = []
         sessions = []
@@ -37,7 +60,7 @@ class FullBenchmark(unittest.TestCase):
         state = {
             "full": {"reports": [], "pending": None},
             "stop": False,
-            "total": 940,
+            "total": 1540,
             "review": [],
         }
 
@@ -61,7 +84,7 @@ class FullBenchmark(unittest.TestCase):
             return open_engine
 
         def evaluate(row, suite, answer, limited):
-            if len(calls) == 1325:
+            if len(calls) == 1925:
                 state["stop"] = True
             if suite == "Refusals":
                 if row["kind"] == "Boundary":
@@ -83,27 +106,27 @@ class FullBenchmark(unittest.TestCase):
             self.assertFalse(full.load()["reports"])
             state["full"] = full.load()
             pending = state["full"]["pending"]
-            self.assertEqual(pending["done"], 1325)
+            self.assertEqual(pending["done"], 1925)
             with self.assertRaises(ValueError):
                 full.prepare(pending, queue, {}, rows[:-1])
             state.update(stop=False, review=[])
             app.run(queue, rows, "Full", [])
-            self.assertEqual(calls, [name for name in queue for _ in range(940)])
+            self.assertEqual(calls, [name for name in queue for _ in range(1540)])
             self.assertEqual(sessions, ["first", "second", "second", "third"])
             results = full.load()
             self.assertIsNone(results["pending"])
             for score in results["reports"][0]["scores"].values():
-                self.assertEqual((score["hits"], score["total"]), (640, 940))
+                self.assertEqual((score["hits"], score["total"]), (1290, 1540))
                 self.assertEqual(score["breakdown"]["Refusals"]["hits"], 40)
             full.save(full.prepare(None, queue, {}, rows))
             self.assertEqual(full.load()["reports"], results["reports"])
 
-    def test_pause_mid_answer_then_resume_at_887(self):
+    def test_pause_mid_answer_then_resume_at_787(self):
         rows = full.questions()
         queue = ["model"]
         job = full.prepare(None, queue, {}, rows)
-        job.update(done=886, partial={"done": 886, "hits": 735})
-        state = {"full": {"pending": job}, "stop": False, "total": 940, "review": []}
+        job.update(done=786, partial={"done": 786, "hits": 735})
+        state = {"full": {"pending": job}, "stop": False, "total": 1540, "review": []}
         prompts = []
 
         @contextmanager
@@ -127,17 +150,17 @@ class FullBenchmark(unittest.TestCase):
         ):
             full.save(job)
             app.measure("model", rows, "Full", [])
-            self.assertEqual(full.load()["pending"]["done"], 886)
+            self.assertEqual(full.load()["pending"]["done"], 786)
             grade.assert_not_called()
             state.update(stop=False, full=full.load())
             app.measure("model", rows, "Full", [])
             saved = full.load()["pending"]
-            self.assertEqual(saved["done"], 887)
+            self.assertEqual(saved["done"], 787)
             self.assertEqual(saved["partial"]["hits"], 735)
             self.assertEqual(saved["partial"]["truncated"], 1)
             grade.assert_called_once()
             self.assertEqual(
-                prompts, [app.prompt(rows[i], "C") for i in (886, 886, 887)]
+                prompts, [app.prompt(rows[i], "C") for i in (786, 786, 787)]
             )
 
     def test_replay_prompts_are_distinct_and_keep_the_public_task(self):

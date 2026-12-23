@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import library
 from bank import bank
-from suites import select, sizes
+from suites import sample_order, select, sizes
 
 directory = Path(".local/full")
 
@@ -19,6 +19,20 @@ def questions():
         for suite, n in sizes.items()
         for row in select(suite, list(bank), n)
     ]
+
+
+def sample_rows(rows, percent):
+    """Use nested, reproducible samples with proportional topic coverage."""
+    if type(percent) is not int or percent not in (10, 30, 50, 70, 100):
+        raise ValueError("Choose a supported sample percentage.")
+    if percent == 100:
+        return rows
+    selected = set()
+    for suite, indices in grouped_indices(rows).items():
+        order = sample_order(suite, [rows[i - 1] for i in indices])
+        count = max(1, (len(indices) * percent + 50) // 100)
+        selected.update(indices[index] for index in order[:count])
+    return [rows[i - 1] for i in sorted(selected)]
 
 
 def load():
@@ -66,6 +80,9 @@ def finish(job):
         "scores": job["scores"],
         "signature": job["signature"],
     }
+    for field in ("samplePercent", "historical"):
+        if field in job:
+            report[field] = job[field]
     if job.get("system"):
         report["system"] = job["system"]
     if job.get("source"):

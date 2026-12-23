@@ -16,6 +16,9 @@
         <button data-page="home" title="Dashboard">
           <i data-icon="home"></i><span>Dashboard</span>
         </button>
+        <button data-page="history" title="History">
+          <i data-icon="history"></i><span>History</span>
+        </button>
         <button data-page="reports" title="Reports">
           <i data-icon="chart"></i><span>Reports</span>
         </button>
@@ -25,7 +28,7 @@
         <button data-page="arena" title="Arena">
           <i data-icon="arena"></i><span>Arena</span>
         </button>
-        <button data-page="system" title="System">
+        <hr /><button data-page="system" title="System">
           <i data-icon="pulse"></i><span>System</span>
         </button>
         <button data-page="settings" title="Settings">
@@ -76,7 +79,7 @@
           <section id="fullPanel">
             <div class="benchHeader">
               <div>
-                <h2>Full benchmark</h2>
+                <h2>Benchmark results</h2>
               </div>
               <div class="benchActions">
                 <button class="primary" id="configureRun" disabled>
@@ -103,7 +106,17 @@
                 ><button data-scope="model">Model</button
                 ><button data-scope="category">Category</button>
               </div>
-              <div id="allControls"><p id="fullScope"></p></div>
+              <div id="allControls">
+                <label>Question sample<select id="samplePercent">
+                  <option value="100">100%</option>
+                  <option value="70">70%</option>
+                  <option value="50">50%</option>
+                  <option value="30">30%</option>
+                  <option value="10">10%</option>
+                </select></label>
+                <div id="runModels"></div>
+                <p id="fullScope"></p>
+              </div>
               <div id="rerunControls" hidden>
                 <label>Model<select id="reportModel"></select></label>
               </div>
@@ -136,7 +149,7 @@
             </dialog>
           </section>
           <div class="line">
-            <h2><i data-icon="chart"></i>Full benchmark ranking</h2>
+            <h2><i data-icon="chart"></i>Benchmark ranking</h2>
           </div>
           <div id="leaders"></div>
           <section id="analysisPanel" hidden>
@@ -195,8 +208,7 @@
         <div id="settings" hidden>
           <h1>Settings</h1>
           <p>
-            Connect trusted local projects exposing mini_engine_api_v4. Build
-            the engine first. Changes are saved on this computer.
+            Manage local models and their inference engines. Changes stay on this computer.
           </p>
           <div class="grid">
             <section>
@@ -208,7 +220,7 @@
               <form id="profile">
                 <h2 id="profileHeading">New profile</h2>
                 <label
-                  >Unique model and engine name<input
+                  >Model and engine name<input
                     id="profileName"
                     required
                     maxlength="120"
@@ -263,16 +275,24 @@
           </div>
           <section id="questionsList"></section>
         </div>
+        <div id="history" hidden>
+          <h1>History</h1>
+          <p>Saved benchmarks, newest first. Expand a run to compare scores or inspect its answers.</p>
+          <div id="historyList"></div>
+        </div>
         <div id="reports" hidden>
           <h1>Reports</h1>
           <p>
-            Build a local PDF with LaTeX. Customize the analysis of the latest benchmark.
+            Choose a benchmark and the comparisons to include in your PDF.
           </p>
           <section>
+            <label class="archiveField">Benchmark<select id="pdfReport" aria-label="Benchmark report"></select></label>
             <div class="reportGrid">
               <div>
                 <h2>Models</h2>
                 <div class="options" id="pdfModels"></div>
+                </div>
+              <div>
                 <h2>Categories</h2>
                 <div class="options" id="pdfCategories"></div>
               </div>
@@ -280,8 +300,7 @@
                 <h2>Sections</h2>
                 <div class="options" id="pdfInclude"></div>
                 <p>
-                  Time series require archived samples. CPU and memory
-                  measurements include all processes on the host.
+                  Charts compare responses archived for every selected model. CPU and memory include all host processes.
                 </p>
               </div>
             </div>

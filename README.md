@@ -2,11 +2,11 @@
 
 # Local AI Tester
 
-Compare local language models on Linux using the same 940 questions per model. Local AI Tester loads one engine at a time, grades generated Python and C programs in isolated processes, and saves progress after each graded answer. The dashboard runs locally in your browser.
+Compare local language models on Linux using the same 1,540 questions per model. Local AI Tester loads one engine at a time, grades generated Python and C programs in isolated processes, and saves progress after each graded answer. The dashboard runs locally in your browser.
 
 [Installation](#install-on-debian-ubuntu-or-linux-mint) · [Run](#run) · [Engine profiles and scoring guide](docs/guide.md)
 
-## Full benchmark results
+## Historical results (940 questions)
 
 ![Dashboard showing the latest benchmark and model ranking](web/assets/dashboard.png)
 

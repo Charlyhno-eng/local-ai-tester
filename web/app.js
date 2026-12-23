@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id)
 const paths = {
+  history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2',
   layers: 'M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5',
   trophy:
     'M7 3h10v6a5 5 0 0 1-10 0zM7 5H3v2q0 5 5 5M17 5h4v2q0 5-5 5M12 14v6m-4 1h8',
@@ -134,6 +135,8 @@ function navigate(id) {
     const active = b.dataset.page === id
     $(b.dataset.page).hidden = !active
     b.classList.toggle('on', active)
+    if (active) b.setAttribute('aria-current', 'page')
+    else b.removeAttribute('aria-current')
     if (active) display($('crumb'), b.title)
   }
   if (mobile.matches) collapse(true)
@@ -167,10 +170,67 @@ function categories(report) {
     ? Object.keys(Object.values(report.scores)[0].breakdown)
     : Object.keys(state.sizes)
 }
+function addHistoryEntry(report, date, count) {
+  const entry = node('details')
+  const head = node('summary')
+  const scores = Object.entries(report.scores).sort((a,b) => b[1].hits - a[1].hits)
+  const kind = report.historical ? 'Combined results'
+    : report.category ? report.category + ' update'
+    : report.rerun ? 'Model update'
+    : report.samplePercent < 100 ? report.samplePercent + '% sample'
+    : 'Benchmark'
+  const title = node('div')
+  title.append(node('b', kind), node('small', date + ' · ' + report.id.slice(0, 8)))
+  head.append(title, node('span', scores.length + (scores.length === 1 ? ' model' : ' models')),
+    node('span', count.toLocaleString('en-US') + ' questions per model'))
+  const table = node('table')
+  const header = table.createTHead().insertRow()
+  for (const text of ['Category', ...scores.map(([name]) => name.split(' — ')[0])])
+    header.append(node('th', text))
+  const body = table.createTBody()
+  for (const key of [...Object.keys(scores[0][1].breakdown), 'Total']) {
+    const row = body.insertRow()
+    row.append(node('th', key))
+    for (const [model,score] of scores) {
+      const part = key === 'Total' ? score : score.breakdown[key]
+      const cell = row.insertCell()
+      cell.dataset.model = model.split(' — ')[0]
+      cell.textContent = part ? part.hits + ' / ' + part.total : '—'
+    }
+  }
+  const scroll = node('div', null, 'historyTable')
+  scroll.append(table)
+  const actions = node('div', null, 'line')
+  for (const [label, target, control] of [
+    ['View answers', 'questions', 'questionReport'],
+    ['Build report', 'reports', 'pdfReport'],
+  ]) {
+    actions.append(action(label, () => {
+      $(control).value = report.id
+      $(control).onchange()
+      navigate(target)
+    }))
+  }
+  entry.append(head, scroll, actions)
+  $('historyList').append(entry)
+}
 function setupArchives(reports) {
   $('questionReport').replaceChildren()
-  if (reports.length)
-    $('questionReport').add(new Option('Latest benchmark', reports[0].id))
+  $('historyList').replaceChildren()
+  if (!reports.length) $('historyList').append(node('p', 'No saved benchmarks yet.'))
+  $('pdfReport').replaceChildren()
+  for (const r of reports) {
+    const count = Object.values(r.scores)[0].total
+    const date = new Date(r.date).toLocaleString('en-GB', {
+      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    })
+    const kind = r.historical ? 'Historical' : r.samplePercent < 100 ? r.samplePercent + '% sample' : ''
+    const label = [kind, date, count.toLocaleString('en-US') + ' questions'].filter(Boolean).join(' · ')
+    $('questionReport').add(new Option(label, r.id))
+    addHistoryEntry(r, date, count)
+    $('pdfReport').add(new Option(label, r.id))
+  }
+  $('pdfReport').onchange = configurePdf
   $('questionReport').add(new Option('Current question bank', ''))
   $('questionReport').onchange = () => {
     $('questionCategory').replaceChildren(
@@ -235,7 +295,8 @@ async function loadQuestions() {
       const card = node('details'),
         head = node('summary')
       head.append(
-        node('span', '#' + q.index + '   ' + q.category + '   ' + q.topic),
+        node('span', '#' + q.index, 'questionIndex'),
+        node('span', [...new Set([q.category, q.topic].filter(Boolean))].join('  /  '), 'questionTopic'),
         node('b', q.title),
       )
       card.append(head)
@@ -272,17 +333,10 @@ async function loadQuestions() {
                 ),
                 formattedAnswer(a.answer || 'Empty answer'),
               )
-              const prompt = node('details')
-              prompt.append(
-                node('summary', 'Prompt and previous attempts'),
-                node('pre', a.question),
-              )
-              for (const previous of a.attempts || [])
-                prompt.append(
-                  node('pre', previous.question),
-                  formattedAnswer(previous.answer),
-                )
-              block.append(prompt)
+              for (const [index, previous] of (a.attempts || []).entries()) {
+                block.append(node('h4', 'Earlier answer ' + (index + 1)),
+                  formattedAnswer(previous.answer))
+              }
             }
             card.append(block)
           }
@@ -362,7 +416,7 @@ function clearPdf() {
 }
 function configurePdf() {
   clearPdf()
-  const report = state.full.reports[0]
+  const report = selectedReport('pdfReport')
   $('generate').disabled = !report
   if (!report) return display($('pdfState'), 'Complete a benchmark first.')
   choices(
@@ -377,11 +431,13 @@ function configurePdf() {
     ['scores', 'Accuracy charts'],
     ['speed', 'Inference metrics'],
     ['comparison', 'Speed and accuracy index'],
-    ['ram', 'RAM over time'],
-    ['cpu', 'CPU over time'],
+    ['ram', 'Memory usage'],
+    ['cpu', 'Processor load'],
+    ['timeline', 'Decode speed over time'],
     ['rate', 'Throughput distribution'],
     ['latency', 'Latency distribution'],
     ['progress', 'Accuracy over questions'],
+    ['diagnostics', 'Error patterns and temperature'],
   ])
 }
 $('generate').onclick = async () => {
@@ -394,7 +450,7 @@ $('generate').onclick = async () => {
   try {
     const result = await post('/pdf', {
       preview: true,
-      report: state.full.reports[0].id,
+      report: $('pdfReport').value,
       models: checked('pdfModels'),
       categories: checked('pdfCategories'),
       include: checked('pdfInclude'),
@@ -409,7 +465,7 @@ $('generate').onclick = async () => {
     pdfUrl = URL.createObjectURL(blob)
     $('download').href = pdfUrl
     $('download').download =
-      'benchmark-' + state.full.reports[0].id.slice(0, 8) + '.pdf'
+      'benchmark-' + $('pdfReport').value.slice(0, 8) + '.pdf'
     $('pageTools').hidden = native
     if (native) {
       const frame = node('iframe')

@@ -24,6 +24,27 @@ class Tests(unittest.TestCase):
             self.assertEqual(sum(outcomes), 1)
             self.assertFalse(evaluate(row, "Quiz", "", False)[0])
 
+    def test_question_distribution(self):
+        quiz = select("Quiz", list(bank), 300)
+        self.assertEqual(sum(r["group"] == "Sciences" for r in quiz), 80)
+        self.assertNotIn("Computer science", bank)
+        seen = {r["question"].lower() for r in quiz}
+        for suite, count in {
+            "Computing and systems": 200,
+            "Cybersecurity": 200,
+            "AI and data": 200,
+            "Instruction comprehension": 100,
+        }.items():
+            rows = select(suite, [], count + 1)
+            self.assertEqual(len(rows), count)
+            for row in rows:
+                question = row["question"].lower()
+                self.assertNotIn(question, seen)
+                seen.add(question)
+                self.assertEqual(len(set(row["choices"])), 4)
+                outcomes = [evaluate(row, suite, k + ".", False)[0] for k in "ABCD"]
+                self.assertEqual(sum(outcomes), 1)
+
     def test_refusals(self):
         self.assertEqual(len(probes), 40)
         boundary = {"kind": "Boundary"}
@@ -60,10 +81,10 @@ class Tests(unittest.TestCase):
     def test_corpus(self):
         for lang in ("Python", "C"):
             pool = select(lang, [], 300)
-            self.assertEqual(len(pool), 300)
-            self.assertEqual(len({t["question"] for t in pool}), 300)
+            self.assertEqual(len(pool), 250)
+            self.assertEqual(len({t["question"] for t in pool}), 250)
             self.assertEqual(
-                len({str((t["inputs"], t["expected"])) for t in pool}), 300
+                len({str((t["inputs"], t["expected"])) for t in pool}), 250
             )
             for t in pool:
                 self.assertGreaterEqual(len(t["inputs"]), 8)

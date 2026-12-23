@@ -94,6 +94,71 @@ class Publication(unittest.TestCase):
         self.assertNotIn("Engine", tex.split("Overall accuracy")[-1])
         self.assertEqual(tex.count("66.7 / 100"), 2)
         self.assertIn("Relative speed", tex)
+        self.assertIn("Speed unavailable", tex)
         self.assertIn(r"\fill[accent]", tex)
         self.assertNotIn("only marks", tex)
         self.assertNotIn("M01", tex)
+
+    def test_comparison_matches_the_same_archive_positions(self):
+        names = ["first", "second", "third"]
+        scores = {
+            m: {"total": 3, "breakdown": {"A": {"hits": 2, "total": 3}}} for m in names
+        }
+        report = {"scores": scores, "system": {"Host": {"CPU": "Test"}}}
+        data = {
+            "models": names,
+            "categories": ["A"],
+            "include": [
+                "scores",
+                "speed",
+                "comparison",
+                "cpu",
+                "ram",
+                "progress",
+                "latency",
+                "rate",
+            ],
+        }
+
+        def answer(score, model, i):
+            if i != 2 and model != "second":
+                return None
+            return {
+                "category": "A",
+                "tokens": 2,
+                "rate": 8 if i == 2 else 999,
+                "first": 0.1,
+                "limited": False,
+                "hit": i == 2,
+                "samples": [{"interval": 1, "cpu": 15, "ram": 3}] if i == 2 else [],
+            }
+
+        with patch.object(paper.full, "record", answer):
+            tex = paper.source(report, data)
+        self.assertEqual(tex.count("2/3 correct"), 6)
+        self.assertNotIn("999.00000", tex)
+        plots = tex.split(r"\begin{axis}")[1:]
+        self.assertEqual(len(plots), 5)
+        for plot in plots:
+            self.assertEqual(plot.count(r"\addlegendentry"), 3)
+        self.assertIn("1/1", tex)
+
+        def missing(score, model, i):
+            return answer(score, model, i) if model == "second" else None
+
+        with patch.object(paper.full, "record", missing):
+            tex = paper.source(report, data)
+        self.assertNotIn(r"\begin{axis}", tex)
+        self.assertIn("No matching observations", tex)
+        self.assertNotIn("Relative speed", tex)
+        self.assertIn("at least two measured models", tex)
+
+    def test_timeline_uses_decode_duration_and_recorded_active_intervals(self):
+        items = [
+            {"tokens": 3, "first": 1, "rate": rate, "samples": [{"interval": 30}]}
+            for rate in [2, 6] * 51
+        ]
+        # 4 tokens in 1 + 1/3 seconds, not the arithmetic mean of the rates.
+        self.assertEqual(paper.throughput_series(items)[:2], [(2, 3), (4, 3)])
+        self.assertEqual(paper.throughput_series(items, True)[-1], (51, 3))
+        self.assertEqual(len(paper.throughput_series(items)), 51)

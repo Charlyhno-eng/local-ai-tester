@@ -509,6 +509,10 @@ function showFullReport() {
   select.onchange = () => {
     updateReportControls()
   }
+  for (const option of $('runCategory').options) {
+    const n = scores[0][1].breakdown[option.value]?.total ?? state.sizes[option.value]
+    option.textContent = option.value + ' · ' + n + ' questions'
+  }
   $('categoryRun').onclick = () => {
     const category = $('runCategory').value
     if (
@@ -563,33 +567,48 @@ function showFullReport() {
   const table = node('table')
   const header = table.createTHead().insertRow()
   const names = Object.keys(scores[0][1].breakdown)
-  showPerformance(scores)
-  for (const name of ['Model', ...names, 'Truncated', 'Total', 'Score'])
-    header.append(node('th', name))
+  if (report.samplePercent < 100)
+    root.append(node('p', report.samplePercent + '% sample · Same questions for each selected model'))
+  const last = state.full.reports.find(r => r.id === report.sources?.at(-1))
+  showPerformance(last ? scores.map(([name, s]) => [name, last.scores[name] || s]) : scores)
+  if (last)
+    $('rankNote').prepend('Performance readings are from the most recent component run. ')
+  const short = {
+    'Computing and systems': 'Systems',
+    'Instruction comprehension': 'Instructions',
+    'AI and data': 'AI & data',
+  }
+  for (const name of ['Model', ...names, 'Total']) {
+    const th = node('th', short[name] || name)
+    th.scope = 'col'
+    th.title = name
+    header.append(th)
+  }
   const body = table.createTBody()
   for (const [name, score] of scores) {
     const row = body.insertRow()
     const heading = node('th')
-    heading.append(modelLabel(name))
+    heading.scope = 'row'
+    const identity = node('div', null, 'scoreIdentity')
+    identity.append(modelBadge(name), modelLabel(name))
+    heading.append(identity)
     row.append(heading)
     for (const suite of names) {
       const part = score.breakdown[suite]
       const cell = row.insertCell()
-      cell.textContent = part.hits + ' / ' + part.total
+      cell.append(node('strong', part.hits), node('span', ' / ' + part.total))
+      const meter = node('div', null, 'scoreMeter')
+      meter.style.setProperty('--value', (100 * part.hits / part.total) + '%')
+      meter.setAttribute('aria-hidden', 'true')
+      cell.append(meter)
       if (part.unclear) cell.title = part.unclear + ' unclear'
     }
-    row.insertCell().textContent =
-      score.truncated == null
-        ? '—'
-        : score.truncated
-    row.insertCell().textContent =
-      score.hits + ' / ' + score.total
-    row.insertCell().textContent =
-      ((100 * score.hits) / score.total).toFixed(1) + '%'
+    const total = node('span', score.hits + ' / ' + score.total, 'scoreTotal')
+    row.insertCell().append(total)
   }
   for (const row of body.rows)
     for (const cell of row.cells)
-      cell.dataset.label = header.cells[cell.cellIndex].textContent
+      cell.dataset.label = header.cells[cell.cellIndex].title
   root.append(table)
 }
 function fullPanel() {
@@ -600,15 +619,29 @@ function fullPanel() {
   if (state.busy || pending) $('runDialog').close()
   launch.onclick = () => {
     if (active || pending) return button.click()
+    $('samplePercent').value = '100'
+    $('runModels').replaceChildren(...available.map(name => {
+      const label = node('label')
+      const box = node('input')
+      box.type = 'checkbox'
+      box.value = name
+      box.checked = true
+      label.append(box, name)
+      return label
+    }))
     chooseScope('all')
+    fullPanel()
     $('runDialog').showModal()
   }
 
   const available = state.engines.filter((k) => !state.missing[k]?.length)
+  $('allControls').onchange = fullPanel
+  const samplePercent = Number($('samplePercent').value)
+  const picked = [...$('runModels').querySelectorAll('input:checked')].map(box => box.value)
   const count = pending
     ? pending.total / pending.queue.length
-    : Object.values(state.sizes).reduce((a, b) => a + b, 0)
-  const models = pending?.queue || available
+    : Object.values(state.sizes).reduce((a, b) => a + Math.max(1, Math.round(b * samplePercent / 100)), 0)
+  const models = pending?.queue || ($('runModels').childElementCount ? picked : available)
   const total = pending?.total || models.length * count
   display(
     $('fullScope'),
@@ -618,7 +651,7 @@ function fullPanel() {
       ' questions each · ' +
       total.toLocaleString('en-US') +
       ' answers' +
-      (!pending && models.length < state.engines.length
+      (!pending && available.length < state.engines.length
         ? ' · Missing files for ' +
           state.engines.filter((k) => !available.includes(k)).join(', ')
         : ''),
@@ -634,12 +667,12 @@ function fullPanel() {
         : 'Run full benchmark',
   )
   button.disabled = active ? state.stop : state.busy || !models.length
-  launch.disabled = button.disabled
+  launch.disabled = pending ? button.disabled : state.busy || !available.length
   display(launch, active || pending ? button.textContent : '+ New run')
   button.onclick = () => {
     $('runDialog').close()
     button.disabled = true
-    refresh(active ? '/stop' : '/full', { budget: Number($('budget').value) })
+    refresh(active ? '/stop' : '/full', { samplePercent, models, budget: Number($('budget').value) })
   }
   updateReportControls()
   if (pending) $('budget').value = pending.budget || 1024
