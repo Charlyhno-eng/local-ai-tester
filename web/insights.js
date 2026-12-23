@@ -48,6 +48,7 @@ async function loadInsights() {
     const keys = Object.keys(rankings).filter(Boolean)
     const previous = picker.value
     picker.replaceChildren(...keys.map(k => new Option(k, k)))
+    fitSelection(picker)
     const preferred = rankings.C?.count ? 'C' : keys.find(k => rankings[k]?.count)
     picker.value = keys.includes(previous) ? previous : preferred || keys[0]
     const refusals = name => report.scores[name]?.breakdown.Refusals?.refused
@@ -63,22 +64,25 @@ async function loadInsights() {
         return
       }
       const ranked = result.count > 0
-      const sensor = result.scope === 'engine' ? 'Engine' : 'PC'
-      const showRefusals = category === 'Refusals' && !filter.hidden
       const legacy = category === 'Refusals' && filter.hidden
-      const headers = ['Model', legacy ? 'Historical score' : 'Accuracy']
-      if (showRefusals) headers.push('Refusals')
-      if (ranked) headers.push('tok/s', sensor + ' CPU', sensor + ' peak RAM', 'Fit / 100')
+      const headers = ['Model', 'Score', 'tok/s', 'CPU', 'Peak RAM', 'Fit / 100']
       const table = insightTable(headers, rows.map((row, i) => {
         const model = node('div', null, 'advisorName')
-        if (ranked) model.append(node('b', i + 1, 'place'))
-        model.append(modelLabel(row.name))
-        const values = [model, (100 * row.quality).toFixed(1) + '%']
-        if (showRefusals) values.push(refusals(row.name))
-        if (ranked) values.push(row.speed.toFixed(2), row.cpu.toFixed(1) + '%',
-          row.ram.toFixed(2) + ' GiB', node('strong', row.rank.toFixed(1)))
-        return values
+        const position = node('span', i + 1, 'place')
+        position.title = ranked ? 'Ranked by fit' : 'Ranked by score'
+        model.append(position, modelLabel(row.name))
+        const score = node('div', null, 'advisorScore')
+        score.append((100 * row.quality).toFixed(1) + '%')
+        if (category === 'Refusals' && !legacy)
+          score.append(node('span', 'Refusals: ' + (refusals(row.name) ?? '—')))
+        return [model, score, row.speed?.toFixed(2), ranked ? row.cpu.toFixed(1) + '%' : null,
+          ranked ? row.ram.toFixed(2) + ' GiB' : null,
+          ranked ? node('strong', row.rank.toFixed(1)) : null]
       }))
+      for (const cell of table.querySelectorAll('td')) {
+        cell.dataset.label = headers[cell.cellIndex]
+        if (cell.textContent === '—') cell.classList.add('missingMetric')
+      }
       table.classList.add('advisorTable')
       if (ranked) {
         table.classList.add('ranked')
@@ -86,10 +90,11 @@ async function loadInsights() {
       }
       const total = category ? Object.values(report.scores)[0].breakdown[category]?.total :
         Object.values(report.scores)[0].total
-      const coverage = result.count === total ? result.count : result.count + ' / ' + total
-      const caption = ranked ? coverage + ' shared questions' :
-        'Scores only · Missing comparable performance data'
-      target.append(node('small', caption), table)
+      const coverage = ranked && result.count !== total ? result.count + ' / ' + total : total
+      const scope = ranked ? (result.scope === 'engine' ? 'Engine metrics' : 'PC metrics') :
+        legacy ? 'Historical scores only' : 'Scores only'
+      const caption = node('span', coverage + ' questions · ' + scope, 'advisorCaption')
+      target.append(caption, table)
     }
     picker.onchange = () => draw(details, picker.value)
     filter.onchange = () => {

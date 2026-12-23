@@ -237,12 +237,27 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.wait_for_selector("#advice .ranked tbody tr")
     assert page.locator("#advice tbody tr").count() == 3
     assert page.locator("#categoryRanking tbody tr").count() == 3
+
+    def advisor_layout(selector):
+        widths = page.locator(selector + " thead th").evaluate_all(
+            "cells => cells.map(cell => cell.offsetWidth)"
+        )
+        assert len(widths) == 6
+        assert page.locator(selector + " tbody strong").first.evaluate(
+            "score => getComputedStyle(score).fontSize"
+        ) == "15px"
+        return widths
+
+    layout = advisor_layout("#advice")
+    assert advisor_layout("#categoryRanking") == layout
     page.select_option("#advisorCategory", "Refusals")
+    assert advisor_layout("#categoryRanking") == layout
     assert "Refusals" in page.inner_text("#categoryRanking")
     page.select_option("#refusalFilter", "some")
     assert "No matching" in page.inner_text("#advice")
     page.select_option("#refusalFilter", "all")
     page.select_option("#advisorCategory", "C")
+    assert advisor_layout("#categoryRanking") == layout
     assert page.locator("#categoryRanking .ranked tbody tr").count() == 3
     page.set_viewport_size({"width": 375, "height": 812})
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
