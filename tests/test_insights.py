@@ -29,16 +29,15 @@ class Insights(unittest.TestCase):
                 a["weights"], insights.identify("A", {"model": first}, "r")["weights"]
             )
 
-    def test_revision_tracks_module_replacement(self):
+    def test_revision_tracks_engine_header_replacement(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "src/app").mkdir(parents=True)
-            (root / "src/app/engine_module.h").touch()
-            config = {"root": root, "module": "module.so"}
+            (root / "native").mkdir()
+            config = {"root": root}
             self.assertIsNone(engine.revision(config))
-            (root / "module.so").write_bytes(b"one")
+            (root / "native/engine.h").write_bytes(b"one")
             build = engine.revision(config)
-            (root / "module.so").write_bytes(b"two")
+            (root / "native/engine.h").write_bytes(b"two")
             self.assertNotEqual(build, engine.revision(config))
 
     def test_rankings_require_comparable_observations(self):

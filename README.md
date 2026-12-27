@@ -6,13 +6,15 @@ Compare local language models on your Linux PC. Run the same **1,550 questions**
 
 ## Quick start
 
-[Install the dependencies and a compatible GGUF engine](docs/guide.md#install-on-debian-ubuntu-or-linux-mint), then start the server from the repository root.
+[Install CPU-inference and the system tools](docs/guide.md#install-on-debian-ubuntu-or-linux-mint), then start the server from the repository root.
 
 ```sh
 python3 server/app.py
 ```
 
 Open [localhost:8765](http://127.0.0.1:8765), check **Settings**, then choose **Dashboard → New run**. A 10% sample tests 155 questions per model. You can pause and resume.
+
+Star models in `../CPU-inference` and reload the tester page while idle to import your favorites. Tests use that project's native engine directly. If its chat server occupies port 8765, run `TESTER_PORT=8766 python3 server/app.py` and open [localhost:8766](http://127.0.0.1:8766).
 
 🟠 The benchmark is running. 🟢 Results are ready. Click the indicator to view them.
 

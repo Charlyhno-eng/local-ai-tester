@@ -34,22 +34,27 @@ def fake():
     yield ask
 
 
-app.engines = {k: fake for k in app.engines}
+# Use a fixed catalog independent of the local CPU-inference installation.
+app.adapters.reload_profiles = lambda: None
+app.profiles.clear()
+app.profiles.update({name: {} for name in ("Alpha", "Beta", "Gamma")})
+app.engines = {k: fake for k in app.profiles}
 app.missing = lambda **cfg: []
 app.scores.clear()
 server = app.HTTPServer(("127.0.0.1", 0), app.Handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     # Give the fake adapters reproducible weights and replaceable build files.
-    header = Path(tmp) / "src/app/engine_module.h"
+    header = Path(tmp) / "native/engine.h"
     header.parent.mkdir(parents=True)
     header.touch()
-    module = Path(tmp) / "fake.so"
+    module = Path(tmp) / app.adapters.cpu.MODULE
+    module.parent.mkdir(parents=True)
     module.write_bytes(b"first build")
     for profile, variant in zip(app.profiles.values(), ("Q4_K_M", "Q6_K", "Q8_0")):
         weights = Path(tmp) / f"Test-7B-{variant}.gguf"
         weights.write_bytes(b"x" * 1048576)
-        profile.update(root=tmp, module=module.name, model=str(weights))
+        profile.update(root=tmp, module=app.adapters.cpu.MODULE, model=str(weights))
     # Simulate CPU counters without needing access to host RAPL.
     read_sensor = app.sensors.value
     app.sensors.packages = lambda: [Path(tmp)]
@@ -166,6 +171,9 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     ]
     page.reload()
     page.click("#configureRun")
+    assert page.input_value("#budget") == "1024"
+    assert page.locator("#budget option").all_text_contents() == ["1024", "2048", "3072"]
+    page.select_option("#budget", "3072")
     assert page.input_value("#samplePercent") == "100"
     page.select_option("#samplePercent", "10")
     page.locator("#runModels input").last.uncheck()
@@ -207,6 +215,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     reports = app.full.load()["reports"]
     assert page.is_hidden("#runBadge")
     assert len(reports) == 1
+    assert all(score["budget"] == 3072 for score in reports[0]["scores"].values())
     assert reports[0]["energy"]["wh"] > 0
     assert not page.locator(
         "#energyPanel,#rankNote,#conditions,#compareModels,[data-page=regression]"

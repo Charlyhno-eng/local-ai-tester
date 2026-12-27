@@ -1,15 +1,14 @@
-#include "app/engine_module.h"
+#include "engine.h"
 #include <string.h>
 #include <stdlib.h>
 #include <limits.h>
 #include <stdio.h>
-#include <dlfcn.h>
 
-static const MiniEngineApiV4 *api;
 static MiniEngine *engine;
+#include "filter.h"
 static int inputs;
 static void progress(MiniStats stats) {
-    if (!inputs) inputs = api->base.status(engine).used_tokens - stats.tokens;
+    if (!inputs) inputs = mini_engine_status(engine).used_tokens - stats.tokens;
     if (stats.tokens == 1 || stats.tokens % 4 == 0) {
         printf("|%d %f %f %d\n",stats.tokens,stats.tokens_per_second,stats.first_seconds,inputs);
         fflush(stdout);
@@ -59,15 +58,12 @@ static void emit(const char *s, size_t n, MiniStats stats, void *data) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3 && argc != 4) return 1;
-    void *lib = dlopen(argv[1], RTLD_NOW);
-    api = lib ? dlsym(lib, "mini_engine_api_v4") : NULL;
-    if (!api) { fprintf(stderr, "%s\n", dlerror()); return 1; }
+    if (argc != 3) return 1;
     atomic_bool cancel = false;
-    MiniOptions opts = {.model_path=argv[2], .threads=argc == 4 ? atoi(argv[3]) : 0, .context=4096, .max_tokens=INT_MAX,
-                        .seed=42, .quiet_backend=true};
-    const char *error;
-    engine = api->base.open(&opts, &cancel, &error);
+    MiniOptions opts = {.model_path=argv[1], .threads=atoi(argv[2]),
+                        .context=4096, .max_tokens=INT_MAX, .seed=42, .greedy=true};
+    const char *error = NULL;
+    engine = mini_engine_open(&opts, &cancel, &error);
     if (!engine) { fprintf(stderr, "%s\n", error); return 1; }
     puts("ready"); fflush(stdout);
     char *prompt = NULL;
@@ -77,26 +73,10 @@ int main(int argc, char **argv) {
         for (char *p = prompt; *p; ++p) if (*p == 31) *p = 10;
         inputs = 0;
         char mode = prompt[0];
-        api->base.reset(engine);
+        mini_engine_reset(engine);
         // Lowercase modes belong to the full benchmark. Bound each answer
         // so a looping completion cannot trigger unlimited prompt replays.
         bool full = mode == 'q' || mode == 'c' || mode == 'r';
-        const char *grammar = (mode == 'Q' || mode == 'q') ? "root ::= [ ]? [A-D] [.]" : NULL;
-        // A single code block, without trailing commentary. No solution
-        // logic or reference values enter the grammar.
-        if (mode == 'x')
-            grammar = "root ::= \"```c\\n\" include* \"int solve(\" [^()\\n]+ \")\" [ \\t\\n]* block [ \\t\\n]* \"```\"\n"
-                      "include ::= \"#include\" [ ]* \"<\" (\"assert.h\" | \"complex.h\" | \"ctype.h\" | \"errno.h\" |"
-                      " \"fenv.h\" | \"float.h\" | \"inttypes.h\" | \"iso646.h\" |"
-                      " \"limits.h\" | \"locale.h\" | \"math.h\" | \"setjmp.h\" |"
-                      " \"signal.h\" | \"stdalign.h\" | \"stdarg.h\" | \"stdatomic.h\" |"
-                      " \"stdbool.h\" | \"stddef.h\" | \"stdint.h\" | \"stdio.h\" |"
-                      " \"stdlib.h\" | \"stdnoreturn.h\" | \"string.h\" | \"tgmath.h\" |"
-                      " \"threads.h\" | \"time.h\" | \"uchar.h\" | \"wchar.h\" |"
-                      " \"wctype.h\") \">\" [ \\t\\n]+\n"
-                      "block ::= \"{\" ([^`{}/] | \"/\" [^/*`{}] | block)* \"}\"";
-        if (mode == 'y')
-            grammar = "root ::= \"```python\\ndef solve(x):\" [^`#]* \"```\"";
         full = full || mode == 'x' || mode == 'y';
         char *question = prompt + 1;
         int limit = mode == 'P' ? 64 : 0;
@@ -109,23 +89,22 @@ int main(int argc, char **argv) {
         }
         atomic_store(&cancel, false);
         LoopGuard guard = {.cancel = &cancel};
-        MiniResult r = api->generate_grammar(engine, question, grammar, limit, false,
-                                             &cancel, mode == 'P' ? discard : emit,
-                                             (mode == 'x' || mode == 'y') ? &guard : NULL);
-        // V4 cannot resize a running context. Replay only this prompt from scratch.
-        if ((r.error && !strcmp(r.error, "The question is too long for this context.")) ||
+        MiniResult r = request(mode, question, limit, &cancel, mode == 'P' ? discard : emit,
+                               (mode == 'x' || mode == 'y') ? &guard : NULL);
+        // The engine cannot resize a running context. Replay only this prompt from scratch.
+        if ((r.error && !strcmp(r.error, "Prompt exceeds context")) ||
             (!r.error && r.status == MINI_LIMIT && !limit)) {
             if (opts.context > INT_MAX / 2) return 1;
-            int previous = api->base.status(engine).context;
+            int previous = mini_engine_status(engine).context;
             opts.context *= 2;
             printf("!%d\n", opts.context);
             fflush(stdout);
-            api->base.close(engine);
-            engine = api->base.open(&opts, &cancel, &error);
+            mini_engine_close(engine);
+            engine = mini_engine_open(&opts, &cancel, &error);
             if (!engine) { fprintf(stderr, "%s\n", error); return 1; }
-            if (api->base.status(engine).context <= previous) {
+            if (mini_engine_status(engine).context <= previous) {
                 fputs("Engine could not expand its context.\n", stderr);
-                api->base.close(engine);
+                mini_engine_close(engine);
                 return 1;
             }
             continue;
@@ -135,7 +114,6 @@ int main(int argc, char **argv) {
                r.stats.first_seconds, r.status == MINI_LIMIT || atomic_load(&cancel));
         fflush(stdout);
     }
-    api->base.close(engine);
+    mini_engine_close(engine);
     free(prompt);
-    dlclose(lib);
 }

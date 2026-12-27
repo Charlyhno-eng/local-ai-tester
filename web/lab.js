@@ -1,13 +1,10 @@
-let oldProfile = '',
-  lastReport = '',
+let lastReport = '',
   lastRound = ''
-function editProfile(key = '') {
-  oldProfile = key
+function showProfile(key = '') {
   for (const button of $('profiles').children)
     button.setAttribute('aria-pressed', button.dataset.key === key)
   const p = state.profiles[key]
-  $('profileHeading').textContent = p ? 'Edit profile' : 'New profile'
-  $('removeProfile').hidden = !p
+  $('profile').hidden = !p
   $('profileName').value = key
   $('root').value = p?.root || ''
   $('gguf').value = p?.model || ''
@@ -47,6 +44,8 @@ function setupLab() {
   for (const tab of document.querySelectorAll('[data-scope]'))
     tab.onclick = () => chooseScope(tab.dataset.scope)
   $('players').onchange = countPlayers
+  $('catalogError').textContent = state.catalogError || 'Star a model in CPU-inference to get started.'
+  $('catalogError').hidden = !state.catalogError && state.engines.length > 0
 
   for (const name of state.engines) {
     const label = node('label')
@@ -60,7 +59,7 @@ function setupLab() {
       label.querySelector('.modelLabel').append(node('small', 'Missing files'))
     }
     $('players').append(label)
-    const btn = action('', () => editProfile(name))
+    const btn = action('', () => showProfile(name))
     btn.dataset.key = name
     btn.classList.toggle('missing', !!state.missing[name]?.length)
     btn.append(modelBadge(name), modelLabel(name))
@@ -72,22 +71,7 @@ function setupLab() {
     )
     $('profiles').append(btn)
   }
-  editProfile(state.engines[0])
-  $('addProfile').onclick = () => editProfile()
-  $('profile').onsubmit = (e) => {
-    e.preventDefault()
-    refresh('/settings', {
-      old: oldProfile,
-      name: $('profileName').value,
-      root: $('root').value,
-      model: $('gguf').value,
-      module: $('module').value,
-    })
-  }
-  $('removeProfile').onclick = () => {
-    if (confirm('Remove this profile? Saved reports will remain.'))
-      refresh('/settings', { old: oldProfile, remove: true })
-  }
+  showProfile(state.engines[0])
   $('battle').onsubmit = (e) => {
     e.preventDefault()
     if (state.busy) return refresh('/stop', {})

@@ -871,8 +871,7 @@ form label {
 }
 #arena .line,
 #home .line,
-#telemetry .line,
-#settings .line {
+#telemetry .line {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1328,10 +1327,6 @@ input:not([type='checkbox']):focus {
 #review .flagged summary:after {
   content: none;
 }
-#removeProfile,
-#erase {
-  color: #ffa3b2;
-}
 #erase {
   color: white;
 }
@@ -1423,16 +1418,6 @@ main .missing .modelLabel small:last-child {
 #settings .grid {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
   align-items: start;
-}
-#addProfile {
-  width: 100%;
-  border-style: dashed;
-  color: var(--accent);
-}
-#profile p {
-  font-size: 13px;
-  overflow-wrap: anywhere;
-  margin-bottom: 16px;
 }
 #profile label {
   margin-bottom: 18px;

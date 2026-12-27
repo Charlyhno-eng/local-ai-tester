@@ -1,4 +1,3 @@
-import json
 import sys
 import unittest
 from pathlib import Path
@@ -46,42 +45,18 @@ class Lab(unittest.TestCase):
             grade(case, "from math import gcd\ndef solve(x): return gcd(*x)")[0]
         )
 
-    def test_settings(self):
+    def test_no_fallback_when_cpu_inference_is_missing(self):
         with (
             TemporaryDirectory() as d,
-            patch.object(engine, "settings", Path(d) / "settings.json"),
-            patch.object(engine, "profiles", {}),
-            patch.object(engine, "thread_limits", {}),
-            patch.object(engine, "engines", {}),
+            patch.object(engine.cpu, "ROOT", Path(d) / "missing"),
+            patch.object(engine, "profiles", {"stale": {}}),
+            patch.object(engine, "engines", {"stale": None}),
+            patch.object(engine, "catalog_error", ""),
         ):
-            root = Path(d)
-            (root / "src/app").mkdir(parents=True)
-            data = {
-                "name": "Example",
-                "root": d,
-                "module": "module.so",
-                "model": str(root / "weights.gguf"),
-            }
-            with self.assertRaises(ValueError):
-                engine.configure(data)
-            for path in ["src/app/engine_module.h", "module.so", "weights.gguf"]:
-                (root / path).touch()
-            engine.configure(data)
-            self.assertIn("Example", engine.engines)
-            self.assertTrue(engine.settings.is_file())
-            baseline = engine.profiles.copy()
-            data["old"] = "Example"
-            for value in [-1, True, 1.5, "2", engine.max_threads + 1]:
-                with self.assertRaises(ValueError):
-                    engine.configure(dict(data, threads=value))
-            engine.configure(dict(data, threads=1))
-            self.assertEqual(engine.profiles, baseline)
-            self.assertEqual(engine.engines["Example"].keywords["threads"], 1)
-            self.assertEqual(
-                json.loads(engine.settings.read_text())["Example"]["threads"], 1
-            )
-            engine.configure(dict(data, threads=0))
-            self.assertEqual(engine.thread_limits["Example"], 0)
+            engine.reload_profiles()
+            self.assertEqual(engine.profiles, {})
+            self.assertEqual(engine.engines, {})
+            self.assertIn("CPU-inference", engine.catalog_error)
 
     def test_engine_process(self):
         import os

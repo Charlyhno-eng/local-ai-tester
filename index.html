@@ -240,51 +240,21 @@
         <div id="settings" hidden>
           <h1>Settings</h1>
           <p>
-            Manage local models and their inference engines. Changes stay on this computer.
+            Manage favorites in CPU-inference, then reload this page while idle.
+          </p>
+          <p id="catalogError" role="alert" hidden>
           </p>
           <div class="grid">
             <section>
-              <h2><i data-icon="layers"></i>Profiles</h2>
+              <h2><i data-icon="layers"></i>CPU-inference favorites</h2>
               <div id="profiles"></div>
-              <button id="addProfile">+ New profile</button>
             </section>
-            <section>
-              <form id="profile">
-                <h2 id="profileHeading">New profile</h2>
-                <label
-                  >Model and engine name<input
-                    id="profileName"
-                    required
-                    maxlength="120"
-                    placeholder="Model · Quantization — Engine"
-                /></label>
-                <label
-                  >Project directory<input
-                    id="root"
-                    required
-                    placeholder="/home/user/projects/MyEngine"
-                /></label>
-                <label
-                  >Native module · Relative to project or absolute<input
-                    id="module"
-                    required
-                    placeholder="build/MyEngine-engine.so"
-                /></label>
-                <label
-                  >GGUF model · First shard for split files<input
-                    id="gguf"
-                    required
-                    placeholder="/home/user/models/model.gguf"
-                /></label>
-                <p>
-                  Requires src/app/engine_module.h. Use a new name when changing
-                  models to keep scores separate.
-                </p>
-                <div class="line">
-                  <button class="primary">Save profile</button
-                  ><button type="button" id="removeProfile">Remove</button>
-                </div>
-              </form>
+            <section id="profile">
+              <h2 id="profileHeading">Model details</h2>
+              <label>Model<input id="profileName" readonly /></label>
+              <label>CPU-inference directory<input id="root" readonly /></label>
+              <label>Native engine<input id="module" readonly /></label>
+              <label>GGUF model · First shard for split files<input id="gguf" readonly /></label>
             </section>
           </div>
         </div>

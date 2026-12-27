@@ -22,7 +22,7 @@ import monitor as sensors
 import publication
 from bank import bank
 from cgrader import check_c
-from engine import configure, engines, missing, profiles, thread_limits
+from engine import engines, missing, profiles
 from grader import check_sandbox
 from monitor import Monitor
 from suites import core, evaluate, modes, prompt, select, sizes
@@ -65,7 +65,7 @@ def session(engine, job=None):
     if job is not None:
         # Resume with the saved setting. Older checkpoints used automatic selection.
         saved = job.get("threads", {}).get(engine, 0)
-        if saved != thread_limits.get(engine, 0):
+        if saved:
             options["threads"] = saved
     with engines[engine](**options) as ask:
         active = ask
@@ -521,6 +521,7 @@ def snapshot(cursor="", reports_id=None, monitor=True):
     ):
         data["reviewOffset"] = int(count)
         data["review"] = data["review"][int(count) :]
+    data["catalogError"] = adapters.catalog_error
     data["missing"] = {k: missing(**cfg) for k, cfg in profiles.items()}
     arena = state.get("arena")
     if arena and arena["blind"] and arena["winner"] is None:
@@ -576,6 +577,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/" and not state["busy"]:
+            adapters.reload_profiles()
+            state["engines"] = list(engines)
         if self.path == "/api":
             return self.reply(
                 snapshot(
@@ -625,7 +629,6 @@ class Handler(BaseHTTPRequestHandler):
             "/run",
             "/full",
             "/history",
-            "/settings",
             "/vote",
             "/arena",
             "/organize",
@@ -681,13 +684,6 @@ class Handler(BaseHTTPRequestHandler):
                         )
                     except ValueError as exc:
                         return self.reply(json.dumps({"problem": str(exc)}).encode())
-                if self.path == "/settings":
-                    try:
-                        configure(data)
-                    except ValueError as exc:
-                        return self.reply(json.dumps({"problem": str(exc)}).encode())
-                    state["engines"] = list(engines)
-                    return self.reply(snapshot(self.headers.get("X-Review-Cursor", "")))
                 if self.path == "/vote":
                     vote(int(data["index"]))
                     return self.reply(snapshot(self.headers.get("X-Review-Cursor", "")))
@@ -758,7 +754,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(
                             json.dumps(
                                 {
-                                    "problem": "Restore missing profiles in Settings or restart the full benchmark."
+                                    "problem": "Restore missing favorites in CPU-inference or restart the full benchmark."
                                 }
                             ).encode()
                         )
@@ -832,7 +828,7 @@ class Handler(BaseHTTPRequestHandler):
                                 budget=budget,
                                 system=hardware.snapshot(),
                                 autoRetry=True,
-                                threads={k: thread_limits.get(k, 0) for k in queue},
+                                threads={k: 0 for k in queue},
                             )
                             models = list(
                                 dict.fromkeys(
@@ -911,7 +907,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not queue:
                         return self.reply(
                             json.dumps(
-                                {"problem": "Connect a model in Settings first."}
+                                {"problem": "Star a model in CPU-inference and reload the page."}
                             ).encode()
                         )
                 if not rows or any(key not in engines for key in queue):
@@ -942,8 +938,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = HTTPServer(("127.0.0.1", 8765), Handler)
-    print("http://127.0.0.1:8765", flush=True)
+    port = int(os.getenv("TESTER_PORT", "8765"))
+    server = HTTPServer(("127.0.0.1", port), Handler)
+    print(f"http://127.0.0.1:{server.server_port}", flush=True)
     # Block on the listening socket between requests.
     while True:
         server.handle_request()

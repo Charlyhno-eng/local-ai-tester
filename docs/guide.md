@@ -2,51 +2,22 @@
 
 ## Install on Debian, Ubuntu or Linux Mint
 
-The server uses the Python standard library. The full benchmark also needs GCC, Bubblewrap, working unprivileged user namespaces and at least one compatible native engine with GGUF weights.
+The server uses the Python standard library. The full benchmark also needs GCC, Bubblewrap, working unprivileged user namespaces and CPU-inference with GGUF weights.
 
 ```sh
 sudo apt update
-sudo apt install git python3 build-essential bubblewrap util-linux dash cmake libncurses-dev wget
+sudo apt install git python3 build-essential bubblewrap util-linux dash
 # Optional, for PDF reports
 sudo apt install texlive-latex-base texlive-latex-recommended texlive-pictures texlive-latex-extra lmodern poppler-utils
 git clone https://github.com/Charlyhno-eng/local-ai-tester.git
 cd local-ai-tester
 ```
 
-### Add your first model
+### CPU-inference favorites
 
-From the repository root, build [LFM3ngine](https://github.com/Charlyhno-eng/LFM3ngine) in a sibling directory and download the LFM3 weights. Skip this step if you already have a compatible engine and model.
+Place CPU-inference next to this repository or set `CPU_INFERENCE_HOME` to its root. Star models in CPU-inference and reload the tester page while idle. The tester reads the same catalog and builds its benchmark adapter with that checkout’s native CPU sources and OpenMP. It uses greedy decoding and resets the conversation between questions. The chat server can stay closed. To run both servers, use `TESTER_PORT=8766 python3 server/app.py`.
 
-```sh
-git clone https://github.com/Charlyhno-eng/LFM3ngine.git ../LFM3ngine
-cmake -S ../LFM3ngine -B ../LFM3ngine/build
-cmake --build ../LFM3ngine/build --target LFM3ngine-engine --parallel 4
-mkdir -p "$HOME/models"
-export LFM_MODEL="$HOME/models/LFM3-1.7B-Q4_K_M.gguf"
-wget -c -O "$LFM_MODEL" https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-Q4_K_M.gguf
-```
-
-The server also detects [qwen4-35b-on-cpu](https://github.com/Charlyhno-eng/qwen4-35b-on-cpu) and [CPM3ngine](https://github.com/Charlyhno-eng/CPM3ngine) in sibling directories. See [model paths and environment variables](#local-engines) for custom locations. Only load trusted native modules. They run with your account permissions.
-
-## First launch and engine profiles
-
-Open **Settings**. Select a detected profile to inspect its paths or use **New profile**. Enter a unique display name, the absolute project directory, the compiled shared object (absolute or relative to the project), and the absolute path to the model. For example, enter `/home/me/projects/LFM3ngine`, `build/LFM3ngine-engine.so` and `/home/me/models/lfm.gguf`. **Save profile** validates file presence. All-model runs skip profiles with missing files.
-
-Only load trusted projects. The application compiles against project headers and runs native code with your account's permissions. Each project must supply `src/app/engine_module.h` and a compatible `mini_engine_api_v4` export. Engines with different interfaces need an adapter. Use a distinct profile name for each model and quantization. Saved scores and Elo ratings use that name as their key.
-
-The first save writes the complete list to `.local/engines.json`, which takes precedence over auto-detection. The following defaults apply before that first save.
-
-## Local engines
-
-Build each engine in its own project first. The adapter compiles against that project's headers in src and opens its build/<engine>-engine.so module through the native V4 API. Keep headers and the compiled module in sync.
-
-| Engine folder beside this repository | Project override | GGUF override |
-| --- | --- | --- |
-| LFM3ngine | LFM_HOME | LFM_MODEL |
-| CPM3ngine | CPM_HOME | CPM_MODEL |
-| qwen4-35b-on-cpu | QWEN_HOME | QWEN_MODEL |
-
-Each GGUF override takes precedence over ~/.config/<engine>/model-path. For a split model, select the first part and keep the remaining parts alongside it. MiniCPM5 also looks for ~/Documents/Autres/IA-models/MiniCPM5-15B-A2.5B-Q6_K.gguf. The labels describe the default models.
+Open **Settings** to inspect the model paths. The tester only uses CPU-inference favorites. Missing files are skipped in all-model runs.
 
 ## Test suites
 
@@ -129,11 +100,7 @@ Keep `.local/` private. The full archive includes report JSON files, verified qu
 ## Inference measurements
 
 
-Each test starts with a 4096-token context. The dashboard shows native decode speed after the first token and time to first token (TTFT), excluding model loading. Reproduce the measurement with the corresponding engine's benchmark binary and these arguments.
-
-```sh
--m "$MODEL" -c 4096 -s 42 -n 64 -p 'Explain how a solar eclipse happens in 200 words.'
-```
+Each test starts with a 4096-token context. The dashboard shows native decode speed after the first token and time to first token (TTFT), excluding model loading.
 
 The adapter resets conversation state before every request. Outside the full benchmark it reads prompts dynamically and lets the model finish each answer without a fixed application token budget. Only the discarded performance probe samples up to 64 tokens. If context runs out, the adapter reopens the engine with twice the window and regenerates this question from scratch, discarding the partial output. This can take extra time and RAM. Engine capacity, model training window and physical memory still matter. Task latency includes retries, while native decode and first-token statistics describe the final attempt. Task TTFT is the arithmetic mean across prompts. Task throughput divides tokens after each first token by combined decode time. These metrics exclude the speed probe and Python grading. Short constrained answers are sensitive to noise. Available memory and filesystem cache can strongly affect the result, especially with larger models.
 

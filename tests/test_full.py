@@ -186,18 +186,15 @@ class FullBenchmark(unittest.TestCase):
         calls = []
 
         @contextmanager
-        def factory(threads=1):
+        def factory(threads=0):
             calls.append(threads)
             yield object()
 
-        with (
-            patch.object(app, "engines", {"model": factory}),
-            patch.object(app, "thread_limits", {"model": 1}),
-        ):
+        with patch.object(app, "engines", {"model": factory}):
             for job in (None, {}, {"threads": {"model": 2}}):
                 with app.session("model", job):
                     pass
-        self.assertEqual(calls, [1, 0, 2])
+        self.assertEqual(calls, [0, 0, 2])
 
     def test_selective_replay_and_retry_preserve_baseline(self):
         rows = full.questions()[600:602]

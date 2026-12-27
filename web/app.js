@@ -132,11 +132,6 @@ async function refresh(url = '/api', body) {
     const data = await response.json()
     if (request !== version) return
     if (data.problem) throw Error(data.problem)
-    if (url === '/settings') {
-      sessionStorage.settings = 'yes'
-      location.reload()
-      return
-    }
     if (!data.full.reports) data.full.reports = state.full.reports
     const initial = !state
     state = data
@@ -152,8 +147,7 @@ async function refresh(url = '/api', body) {
         card.append(node('h2', title), list)
         $('specs').append(card)
       }
-      navigate(sessionStorage.settings ? 'settings' : 'home')
-      sessionStorage.removeItem('settings')
+      navigate('home')
     }
     display($('notice'), '')
     render()
