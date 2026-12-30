@@ -1,8 +1,8 @@
 # Local AI Tester
 
-Compare local language models on your Linux PC. Run the same **1,550 questions** across eight categories, inspect individual answers and compare [speed and resource usage](web/assets/quality-performance.png). The dashboard and results stay local.
+Compare local language models on your Linux PC. Run the same **1,550 questions** across eight categories, inspect individual answers and compare [speed and resource usage](web/assets/quality-performance-2026-12-30.png). The dashboard and results stay local.
 
-![Dashboard with scores by category and overall accuracy for three models](web/assets/dashboard.png)
+![Dashboard with scores by category and overall accuracy for four models](web/assets/dashboard-2026-12-30.png)
 
 ## Full benchmark results — 30 December 2026
 
@@ -42,6 +42,6 @@ The advisor ranks models overall and by category. It compares only questions wit
 | Unused CPU capacity, averaged over time | 7.5% |
 | Share of installed RAM remaining at peak usage | 7.5% |
 
-![Model Advisor showing overall and AI and data rankings with measured throughput, CPU and peak RAM](web/assets/model-advisor.png)
+![Model Advisor showing overall and AI and data rankings with measured throughput, CPU and peak RAM](web/assets/model-advisor-2026-12-30.png)
 
 [Scoring and measurements](docs/guide.md#model-advisor) · [Question bank](data/questions) · [Reports and archives](docs/guide.md#history-questions-and-reports)
