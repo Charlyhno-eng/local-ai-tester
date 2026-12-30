@@ -4,6 +4,19 @@ Compare local language models on your Linux PC. Run the same **1,550 questions**
 
 ![Dashboard with scores by category and overall accuracy for three models](web/assets/dashboard.png)
 
+## Full benchmark results — 30 December 2026
+
+All four models answered the same 1,550 questions across eight categories using CPU-inference on an Intel Core i7-1195G7 with 15.4 GiB of RAM (Linux Mint 22).
+
+| Model | Quantization | Correct | Accuracy | Tokens/s | Peak engine RAM (GiB) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Qwen4-35B-A3B | UD-IQ3_XXS | 1,353 | 87.3% | 9.50 | 12.51 |
+| MiniCPM5-15B-A2.5B | Q6_K | 1,329 | 85.7% | 18.06 | 11.44 |
+| LFM3-1.7B-Uncensored-AD | Q4_K_M | 1,062 | 68.5% | 30.64 | 1.09 |
+| LFM3-1.7B | Q4_K_M | 912 | 58.8% | 34.04 | 1.06 |
+
+Qwen4 led on accuracy. MiniCPM5 answered 24 fewer questions correctly and generated tokens 1.9 times as fast.
+
 ## Quick start
 
 [Install CPU-inference and the system tools](docs/guide.md#install-on-debian-ubuntu-or-linux-mint), then start the server from the repository root.
@@ -20,7 +33,7 @@ Star models in `../CPU-inference` and reload the tester page while idle to impor
 
 ## Model Advisor
 
-The advisor ranks models overall and by category. It compares only questions with measurements for every model. In this archived run, 700 of 1,640 questions met that condition.
+The advisor ranks models overall and by category. It compares only questions with measurements for every model. In the older run shown below, 700 of 1,640 questions met that condition.
 
 | Contribution to the 100-point score | Weight |
 | --- | ---: |
